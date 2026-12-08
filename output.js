@@ -18,11 +18,15 @@ const repairCopyButton = repair => {
   const text = repairColumns.flatMap((label,index) => cells[index] == null || cells[index] === "" ? [] : [label + " " + cells[index]]).join("\n");
   return copyItemButton("คัดลอกงาน " + repair.srn,text,true);
 };
-const quotationColumns = ["SRN","ลูกค้า","เลขใบเสนอราคา","ยอดเงิน (บาท)","สถานะใบเสนอราคา","สถานะงานซ่อม","วันที่เสนอราคา","วันที่ตัดสินใจ","เหตุผลที่ปฏิเสธ","เครื่อง","รูปใบเสนอราคา"];
+const quotationColumns = ["SRN","ลูกค้า","เลขใบเสนอราคา","ยอดเงิน (บาท)","สถานะใบเสนอราคา","สถานะงานซ่อม","วันที่เสนอราคา","วันที่ตัดสินใจ","เหตุผลที่ปฏิเสธ","เครื่อง","ลิงก์รูปใบเสนอราคา"];
+function quotationImageUrl(quote) {
+  const id = quote?.image_drive?.id || quote?.image_drive_id;
+  return /^[A-Za-z0-9_-]+$/.test(id || "") ? "https://drive.google.com/file/d/" + id + "/view" : "";
+}
 const quotationCells = ({ repair, quote }) => [
   repair.srn,state.customers[repair.customer_id],quote ? quote.quotation_number ?? "" : quotationLabel(null),quote?.quoted_amount_thb,
   quote?.quotation_status,state.statuses[repair.status],quote?.quoted_at,quote?.decision_at,quote?.rejection_reason,
-  repair.brand + " " + repair.model,quote?.image_drive?.path || (isQuoteImage(quote?.image_data_url) ? quoteImagePath(quote).path : "")
+  repair.brand + " " + repair.model,quotationImageUrl(quote)
 ];
 const quotationCopyText = entry => {
   const cells = quotationCells(entry);

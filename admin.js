@@ -130,7 +130,7 @@ function adminResults() {
     (results.slice(start,start + size).map(row => '<tr><td><div class="row-copy"><button class="text-button serial" data-open="' + esc(row.repair_id) + '">' + esc(row.srn) + '</button>' + repairCopyButton(row) + '</div></td><td>' + esc(state.customers[row.customer_id]) + '</td><td>' + esc(row.brand + " " + row.model) + '</td><td>' + esc(assignedEngineer(row)) + '</td><td>' + badge(state.statuses[row.status],statusTone(row.status)) +
       '</td><td><button class="button compact" data-edit="' + esc(row.repair_id) + '">แก้ไข</button>' +
       ' ' + (R.active(row) ? '<button class="button compact" data-update="' + esc(row.repair_id) + '">บันทึก</button>' : reopenJobButton(row.repair_id)) +
-      '</td></tr>').join("") || '<tr><td colspan="6" class="empty">ไม่พบงานซ่อม</td></tr>') + '</tbody></table></div>' +
+      ' ' + recordDeleteButton(row,"repair",row.repair_id) + '</td></tr>').join("") || '<tr><td colspan="6" class="empty">ไม่พบงานซ่อม</td></tr>') + '</tbody></table></div>' +
     (pages > 1 ? '<div class="pagination"><span>หน้า ' + adminPage + ' จาก ' + pages + '</span><div class="segment">' +
       '<button type="button" data-admin-page="' + (adminPage - 1) + '"' + (adminPage === 1 ? ' disabled' : '') + '>ก่อนหน้า</button>' +
       '<button type="button" data-admin-page="' + (adminPage + 1) + '"' + (adminPage === pages ? ' disabled' : '') + '>ถัดไป</button></div></div>' : '');
@@ -147,7 +147,7 @@ function afterAdmin() {
 function adminQuoteList(current) {
   if (!current?.quotes.length) return "";
   return records("แก้ไขใบเสนอราคา",current.quotes,quote => quoteRecord(quote,current.repair_id) +
-    '<button type="button" class="button compact" data-edit-quote="' + esc(quote.quotation_id) + '" data-repair="' + esc(current.repair_id) + '">แก้ไขใบเสนอราคา</button>');
+    '<button type="button" class="button compact" data-edit-quote="' + esc(quote.quotation_id) + '" data-repair="' + esc(current.repair_id) + '">แก้ไขใบเสนอราคา</button>' + recordDeleteButton(current,"quote",quote.quotation_id));
 }
 
 function repairForm(current) {
@@ -172,7 +172,7 @@ function repairForm(current) {
     fieldset("ข้อมูล In-House",fields(closed ? inHouseFields.filter(([key]) => key !== "returned_to_customer_at") : inHouseFields,initial),'id="in-house-fields"') +
     (closed ? fieldset("ข้อมูลปิดงาน",fields(closingFields.map(([key,label,type,,choices]) =>
       [key,label,type,key === "repair_completed_at" && Boolean(current.repair_completed_at),choices]),initial)) : '') +
-    formFooter(current ? "บันทึกการแก้ไข" : "บันทึกงานซ่อม") + '</form>' + adminQuoteList(current);
+    formFooter(current ? "บันทึกการแก้ไข" : "บันทึกงานซ่อม") + '</form>' + (current ? recordDeleteButton(current,"repair",current.repair_id) : "") + adminRecordLists(current) + adminQuoteList(current);
 }
 function syncRepairModels(form, selected = form.elements.model.value) {
   const brand = form.elements.brand.value;
@@ -250,18 +250,8 @@ function updateForm(current) {
     '<div class="data-actions"><button type="button" class="button" data-action="change-update-job">' + icon("search") + ' ค้นหางานอื่น</button>' +
     '<button type="button" class="button" data-open="' + esc(current.repair_id) + '">ดูรายละเอียดงาน</button>' +
     (current.status === "CLOSED" ? '<button type="button" class="button" data-edit="' + esc(current.repair_id) + '">แก้ไขงานที่ปิดแล้ว</button>' + reopenJobButton(current.repair_id) : '') + '</div></div>';
-  if (current.status === "CLOSED") return start + selected + adminQuoteList(current);
-  const choices = Object.fromEntries(current.visits.map(v => [v.visit_id,date(v.actual_visit_at || v.scheduled_visit_at) + " · " + v.site_location]));
-  const reasonChoices = Object.fromEntries(R.reasons.map(reason => [reason,reason]));
-  const definitions = {
-    progress:[pick("status","สถานะ",activeStatuses()),["hold_reason","เหตุผลที่ติดขัด"],["next_action","ขั้นตอนถัดไป"],["note","บันทึกความคืบหน้า","textarea",true]],
-    visit:[["scheduled_visit_at","วันนัดหมาย","date",true],["actual_visit_at","วันที่เข้าบริการจริง","date"],pick("visit_engineer_id","ช่างที่เข้าบริการ",state.engineers),pick("follow_up_required","ต้องเข้าซ้ำ",{yes:"ใช่",no:"ไม่"}),["next_visit_at","วันที่นัดครั้งถัดไป","date"],["visit_findings","ผลตรวจสอบ","textarea"]],
-    attempt:[["attempt_at","วันที่ดำเนินการ","date",true],pick("engineer_id","ช่างผู้ดำเนินการ",state.engineers),pick("location_type","สถานที่",R.locations),pick("visit_id","เชื่อมกับ Visit",choices,false),pick("test_result","ผลทดสอบ",R.tests),["symptom_before","อาการก่อนซ่อม"],["parts_replaced","อะไหล่ที่เปลี่ยน"],["remaining_symptom","อาการที่ยังพบ"],pick("failure_reason","สาเหตุที่ไม่สำเร็จ",reasonChoices,false),["failure_note","รายละเอียดสาเหตุอื่น ๆ"],["actions_taken","งานที่ดำเนินการ","textarea",true],["next_action","แผนถัดไป"],pick("next_owner_id","ผู้รับผิดชอบขั้นตอนถัดไป",state.engineers,false)],
-    transfer:[pick("current_location_type","สถานที่ดำเนินงานใหม่",R.locations),["note","เหตุผลการย้าย","textarea",true]],
-
-    quote:[["quotation_number","เลขใบเสนอราคา","text"],["quoted_at","วันที่เสนอราคา","date"],["quoted_amount_thb","จำนวนเงิน (บาท)","number",true],["quotation_status","สถานะใบเสนอราคา"],["decision_at","วันที่ตัดสินใจ","date"],["rejection_reason","เหตุผลที่ปฏิเสธ"]],
-    close:closingFields
-  };
+  if (current.status === "CLOSED") return start + selected + adminRecordLists(current) + adminQuoteList(current);
+  const definitions = activityDefinitions(current);
   const unnamedQuotes = activity === "quote" ? current.quotes.filter(quote => !quote.quotation_number) : [];
   const pendingNumbers = unnamedQuotes.length ? records("ใบเสนอราคาที่ยังไม่ระบุเลข",unnamedQuotes,quote =>
     quoteRecord(quote,current.repair_id) + '<button type="button" class="button compact quote-number-trigger" data-fill-quote-number="' + esc(quote.quotation_id) +
@@ -271,7 +261,7 @@ function updateForm(current) {
     Object.entries(activityTabs).map(([key,label]) => toggle("activity",key,label,activity === key,"plus")).join("") + '</div><form data-form="activity">' +
     fields(definitions[activity], defaults).replace('name="quoted_amount_thb"', 'name="quoted_amount_thb" step="0.01"').replace('step="0.01" value="" min="1"', 'step="0.01" value="" min="0"') +
     (activity === "quote" ? quoteImageField() : "") +
-    formFooter(activity === "close" ? "ยืนยันปิดงาน" : "บันทึก") + '</form>' + pendingNumbers + adminQuoteList(current);
+    formFooter(activity === "close" ? "ยืนยันปิดงาน" : "บันทึก") + '</form>' + pendingNumbers + adminRecordLists(current) + adminQuoteList(current);
 }
 function settingsForm() {
   return '<header class="section-head"><div><h2>ข้อมูลหลักและตั้งค่า</h2><p>' + (isLiveDatabase() ? "การตั้งค่าใช้กับผู้ใช้ฐานข้อมูลนี้" : "ใช้กับข้อมูลสาธิตในเบราว์เซอร์นี้") + '</p></div></header>' +
@@ -281,4 +271,31 @@ function settingsForm() {
     '<section class="detail-section"><h3>ลูกค้า</h3><form data-form="customer">' + fields([["name","ชื่อลูกค้า","text",true]]) + formFooter("เพิ่มลูกค้า") + '</form></section>' +
     '<section class="detail-section"><h3>ยี่ห้อ รุ่น และเครื่อง</h3><p class="subtitle">' + esc([...new Set(state.machines.map(m => m.brand + " " + m.model))].join(" · ")) + '</p><form data-form="machine">' +
     fields([pick("customer_id","ลูกค้า",state.customers),["brand","ยี่ห้อ","text",true],["model","รุ่น","text",true],["serial_number","Serial Number","text",true]]) + formFooter("เพิ่มเครื่อง") + '</form></section>';
+}
+
+function activityDefinitions(current) {
+  const choices = Object.fromEntries(current.visits.map(v => [v.visit_id,date(v.actual_visit_at || v.scheduled_visit_at) + " · " + v.site_location]));
+  const reasonChoices = Object.fromEntries(R.reasons.map(reason => [reason,reason]));
+  return {
+    progress:[pick("status","สถานะ",activeStatuses()),["hold_reason","เหตุผลที่ติดขัด"],["next_action","ขั้นตอนถัดไป"],["note","บันทึกความคืบหน้า","textarea",true]],
+    visit:[["scheduled_visit_at","วันนัดหมาย","date",true],["actual_visit_at","วันที่เข้าบริการจริง","date"],pick("visit_engineer_id","ช่างที่เข้าบริการ",state.engineers),pick("follow_up_required","ต้องเข้าซ้ำ",{yes:"ใช่",no:"ไม่"}),["next_visit_at","วันที่นัดครั้งถัดไป","date"],["visit_findings","ผลตรวจสอบ","textarea"]],
+    attempt:[["attempt_at","วันที่ดำเนินการ","date",true],pick("engineer_id","ช่างผู้ดำเนินการ",state.engineers),pick("location_type","สถานที่",R.locations),pick("visit_id","เชื่อมกับ Visit",choices,false),pick("test_result","ผลทดสอบ",R.tests),["symptom_before","อาการก่อนซ่อม"],["parts_replaced","อะไหล่ที่เปลี่ยน"],["remaining_symptom","อาการที่ยังพบ"],pick("failure_reason","สาเหตุที่ไม่สำเร็จ",reasonChoices,false),["failure_note","รายละเอียดสาเหตุอื่น ๆ"],["actions_taken","งานที่ดำเนินการ","textarea",true],["next_action","แผนถัดไป"],pick("next_owner_id","ผู้รับผิดชอบขั้นตอนถัดไป",state.engineers,false)],
+    transfer:[pick("current_location_type","สถานที่ดำเนินงานใหม่",R.locations),["note","เหตุผลการย้าย","textarea",true]],
+
+    quote:[["quotation_number","เลขใบเสนอราคา","text"],["quoted_at","วันที่เสนอราคา","date"],["quoted_amount_thb","จำนวนเงิน (บาท)","number",true],["quotation_status","สถานะใบเสนอราคา"],["decision_at","วันที่ตัดสินใจ","date"],["rejection_reason","เหตุผลที่ปฏิเสธ"]],
+    close:closingFields
+  };
+}
+
+const recordKinds = {visit:["visits","visit_id","Visit"],attempt:["attempts","attempt_id","Attempt"],quote:["quotes","quotation_id","ใบเสนอราคา"]};
+function recordDeleteButton(row,kind,key) {
+  return '<button type="button" class="button compact danger" data-delete-record="' + esc(key) + '" data-kind="' + kind + '" data-repair="' + esc(row.repair_id) + '">ลบ' + (kind === "repair" ? "งานซ่อม" : recordKinds[kind][2]) + '</button>';
+}
+function adminRecordLists(row) {
+  if (!row) return "";
+  return ["visit","attempt"].map(kind => {
+    const [collection,key,label] = recordKinds[kind];
+    return records("แก้ไข/ลบ " + label,row[collection],item => (kind === "visit" ? visitRecord(item) : attemptRecord(item)) +
+      '<div class="data-actions"><button type="button" class="button compact" data-edit-record="' + esc(item[key]) + '" data-kind="' + kind + '" data-repair="' + esc(row.repair_id) + '">แก้ไข ' + label + '</button> ' + recordDeleteButton(row,kind,item[key]) + '</div>');
+  }).join("");
 }

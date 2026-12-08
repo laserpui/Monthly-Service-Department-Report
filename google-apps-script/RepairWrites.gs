@@ -22,11 +22,13 @@ function saveRepairDatabase(request) {
     let affectedRepairId = request.repairId || '';
     if (op === 'create') {
       affectedRepairId = saveRepairRecord_(ctx,values,null);
-    } else if (['edit','progress','visit','attempt','transfer','quote','quote-number','quote-edit','close','reopen'].includes(op)) {
+    } else if (['edit','progress','visit','attempt','transfer','quote','quote-number','quote-edit','visit-edit','attempt-edit','repair-delete','visit-delete','attempt-delete','quote-delete','close','reopen'].includes(op)) {
       const row = db.Repair_Master.rows.find(item => item.repair_id === request.repairId);
       repairCheck_(row,'ไม่พบงานซ่อม');
       repairCheck_(String(row.updated_at || '') === String(request.updatedAt || ''),'มีการแก้ไขงานนี้จากอีกหน้าจอ กรุณาโหลดข้อมูลใหม่ก่อนบันทึก');
+      ctx.now = new Date(Math.max(Date.parse(now),(Date.parse(row.updated_at) || 0) + 1)).toISOString();
       if (op === 'edit') saveRepairRecord_(ctx,values,row);
+      else if (op.endsWith('-delete')) deleteRepairData_(ctx,op,row,values,request);
       else if (op === 'reopen') reopenRepairRecord_(ctx,values,row);
       else saveRepairActivity_(ctx,op,row,values,request);
     } else {
@@ -174,7 +176,7 @@ function saveRepairRecord_(ctx,values,row) {
       JSON.stringify(Object.fromEntries(keys.map(key => [key,base[key]]))));
   } else {
     const year = today.slice(0,4);
-    const number = Math.max(0,...db.Repair_Master.rows.map(item => {
+    const number = Math.max(0,...[...db.Repair_Master.rows,...db.Repair_History.rows].map(item => {
       const match = String(item.repair_id).match(/^REP-(\d{4})-(\d+)$/);
       return match?.[1] === year ? Number(match[2]) : 0;
     })) + 1;
@@ -208,7 +210,7 @@ function reopenRepairRecord_(ctx,values,row) {
 function saveRepairActivity_(ctx,op,row,values,request) {
   const {db,writes,now,email} = ctx;
   const id = row.repair_id;
-  repairCheck_(row.status !== 'CLOSED' || op === 'quote-edit','งานนี้ปิดแล้ว');
+  repairCheck_(row.status !== 'CLOSED' || ['quote-edit','visit-edit','attempt-edit'].includes(op),'งานนี้ปิดแล้ว');
   const changes = {updated_at:now,updated_by:email};
   const created = {repair_id:id,created_at:now,created_by:email};
   if (op === 'progress') {
@@ -220,33 +222,33 @@ function saveRepairActivity_(ctx,op,row,values,request) {
     repairCheck_(location !== row.current_location_type,'กรุณาเลือกสถานที่ใหม่');
     changes.current_location_type = location;
     repairHistory_(ctx,id,'ย้ายสถานที่',repairText_(values,'note',true),row.current_location_type,location);
-  } else if (op === 'visit') {
+  } else if (op === 'visit' || op === 'visit-edit') {
     const locations = {IN_HOUSE:'In-House',ON_SITE:'On-Site',FACTORY:'โรงงาน',OTHER:'อื่น ๆ'};
     const currentLocation = Object.hasOwn(locations,row.current_location_type) ? locations[row.current_location_type] : 'ไม่ระบุสถานที่';
     const location = repairText_(values,'site_location') || currentLocation;
     const date = repairDay_(values,'scheduled_visit_at',true);
     const followup = repairEnum_(values,'follow_up_required',['yes','no']) === 'yes';
-    repairAppend_(writes,db.Service_Visits,{
+    saveRepairChild_(ctx,db.Service_Visits,op,request,values,{
       ...created,visit_id:repairId_('VIS'),scheduled_visit_at:date,actual_visit_at:repairDay_(values,'actual_visit_at'),
       site_location:location,visit_engineer_id:repairEngineer_(db,values,'visit_engineer_id',true),
       visit_findings:repairText_(values,'visit_findings'),follow_up_required:followup,next_visit_at:repairDay_(values,'next_visit_at',followup)
     });
-    repairHistory_(ctx,id,'เพิ่มการเข้าบริการ',location + ' · ' + date);
-  } else if (op === 'attempt') {
+    if (op === 'visit') repairHistory_(ctx,id,'เพิ่มการเข้าบริการ',location + ' · ' + date);
+  } else if (op === 'attempt' || op === 'attempt-edit') {
     const result = repairEnum_(values,'test_result',REPAIR_TESTS_);
     const reason = repairText_(values,'failure_reason',result === 'FAIL');
     const visit = repairText_(values,'visit_id');
     repairCheck_(!visit || db.Service_Visits.rows.some(item => item.visit_id === visit && item.repair_id === id),'ครั้งเข้าบริการไม่ตรงกับงานนี้');
     const number = Math.max(0,...db.Repair_Attempts.rows.filter(item=>item.repair_id===id).map(item=>Number(item.attempt_no)||0)) + 1;
     const work = repairText_(values,'actions_taken',true);
-    repairAppend_(writes,db.Repair_Attempts,{
+    saveRepairChild_(ctx,db.Repair_Attempts,op,request,values,{
       ...created,attempt_id:repairId_('ATT'),attempt_no:number,visit_id:visit,attempt_at:repairDay_(values,'attempt_at',true),
       engineer_id:repairEngineer_(db,values,'engineer_id',true),location_type:repairEnum_(values,'location_type',REPAIR_LOCATIONS_),
       ...repairFields_(values,'symptom_before parts_replaced remaining_symptom next_action'),
       actions_taken:work,test_result:result,failure_reason:reason,failure_note:repairText_(values,'failure_note',reason === 'อื่น ๆ'),
       next_owner_id:repairEngineer_(db,values,'next_owner_id')
     });
-    repairHistory_(ctx,id,'เพิ่มรอบการซ่อม','ครั้งที่ ' + number + ' · ' + result + '\n' + work);
+    if (op === 'attempt') repairHistory_(ctx,id,'เพิ่มรอบการซ่อม','ครั้งที่ ' + number + ' · ' + result + '\n' + work);
   } else if (op === 'quote') {
     const number = repairText_(values,'quotation_number');
     const amount = Number(repairText_(values,'quoted_amount_thb',true));
@@ -269,9 +271,21 @@ function saveRepairActivity_(ctx,op,row,values,request) {
   } else if (op === 'quote-edit') {
     const quote = db.Quotations.rows.find(item => item.quotation_id === request.quoteId && item.repair_id === id);
     repairCheck_(quote,'ไม่พบใบเสนอราคาในงานนี้');
-    const fields = ['quotation_status','decision_at','rejection_reason'];
+    const fields = ['quotation_number','quoted_at','quoted_amount_thb','quotation_status','decision_at','rejection_reason','image_drive_id','image_drive_path'];
     const previous = Object.fromEntries(fields.map(key => [key,quote[key] || '']));
     const updated = {quotation_status:repairText_(values,'quotation_status'),decision_at:repairDay_(values,'decision_at'),rejection_reason:repairText_(values,'rejection_reason')};
+    if (Object.hasOwn(values,'quotation_number')) updated.quotation_number = repairText_(values,'quotation_number');
+    if (Object.hasOwn(values,'quoted_at')) updated.quoted_at = repairDay_(values,'quoted_at');
+    if (Object.hasOwn(values,'quoted_amount_thb')) {
+      const amount = Number(repairText_(values,'quoted_amount_thb',true));
+      repairCheck_(Number.isFinite(amount) && amount >= 0 && amount <= 1e12,'จำนวนเงินไม่ถูกต้อง');
+      updated.quoted_amount_thb = amount;
+    }
+    if (values.image_data_url) {
+      const image = storeQuotationImage_({uploadId:'QUO-' + request.requestId,srn:row.srn,customer:db.Customers.rows.find(item=>item.customer_id===row.customer_id)?.customer_name,date:updated.quoted_at ?? quote.quoted_at,source:values.image_data_url});
+      updated.image_drive_id = image.id;
+      updated.image_drive_path = image.path;
+    }
     repairUpdate_(writes,db.Quotations,quote,{...updated,updated_at:now,updated_by:email});
     repairHistory_(ctx,id,'แก้ไขใบเสนอราคา',quote.quotation_number || 'ยังไม่ระบุเลขใบเสนอราคา',JSON.stringify(previous),JSON.stringify(updated));
   } else if (op === 'quote-number') {
@@ -317,4 +331,43 @@ function saveRepairSettings_(ctx,op,values) {
       brand:repairText_(values,'brand',true),model:repairText_(values,'model',true),active:true
     });
   } else throw new Error('ไม่รองรับคำสั่งนี้');
+}
+
+// Clear cells in place to preserve row indexes within the atomic batch.
+function clearRepairRow_(ctx,table,row) {
+  repairUpdate_(ctx.writes,table,row,Object.fromEntries(table.header.map(key => [key,''])));
+}
+function saveRepairChild_(ctx,table,op,request,values,data) {
+  if (!op.endsWith('-edit')) return repairAppend_(ctx.writes,table,data);
+  const key = op === 'visit-edit' ? 'visit_id' : 'attempt_id';
+  const old = table.rows.find(item => item[key] === request.quoteId && item.repair_id === data.repair_id);
+  repairCheck_(old,'ไม่พบข้อมูลในงานนี้');
+  const reason = repairText_(values,'edit_reason',true);
+  const changes = Object.fromEntries(Object.entries(data).filter(([name]) => ![key,'attempt_no','repair_id','created_at','created_by'].includes(name)));
+  repairUpdate_(ctx.writes,table,old,changes);
+  repairHistory_(ctx,data.repair_id,op === 'visit-edit' ? 'แก้ไข Visit' : 'แก้ไข Attempt',reason,JSON.stringify(repairRecord_(old)),JSON.stringify(changes));
+}
+function deleteRepairData_(ctx,op,row,values,request) {
+  const reason = repairText_(values,'reason',true);
+  repairCheck_(repairText_(values,'confirm_srn',true) === row.srn,'กรุณาพิมพ์ SRN ให้ตรงกับงาน');
+  const definitions = {'visit-delete':['Service_Visits','visit_id','Visit'],'attempt-delete':['Repair_Attempts','attempt_id','Attempt'],'quote-delete':['Quotations','quotation_id','ใบเสนอราคา']};
+  if (op === 'repair-delete') {
+    const snapshot = {repair:repairRecord_(row)};
+    for (const name of ['Service_Visits','Repair_Attempts','Quotations','Spare_Parts']) {
+      if (!ctx.db[name]) continue;
+      const children = ctx.db[name].rows.filter(item => item.repair_id === row.repair_id);
+      snapshot[name] = children.map(repairRecord_);
+      children.forEach(item => clearRepairRow_(ctx,ctx.db[name],item));
+    }
+    repairHistory_(ctx,row.repair_id,'ลบงานซ่อม',reason,JSON.stringify(snapshot),'');
+    clearRepairRow_(ctx,ctx.db.Repair_Master,row);
+  } else {
+    const [name,key,label] = definitions[op];
+    const item = ctx.db[name].rows.find(item => item[key] === request.quoteId && item.repair_id === row.repair_id);
+    repairCheck_(item,'ไม่พบข้อมูลในงานนี้');
+    if (op === 'visit-delete') repairCheck_(!ctx.db.Repair_Attempts.rows.some(attempt => attempt.visit_id === item.visit_id),'Visit นี้มี Attempt เชื่อมอยู่ กรุณาแก้ไขหรือลบ Attempt ก่อน');
+    repairHistory_(ctx,row.repair_id,'ลบ ' + label,reason,JSON.stringify(repairRecord_(item)),'');
+    clearRepairRow_(ctx,ctx.db[name],item);
+    repairUpdate_(ctx.writes,ctx.db.Repair_Master,row,{updated_at:ctx.now,updated_by:ctx.email});
+  }
 }

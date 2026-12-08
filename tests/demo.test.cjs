@@ -1225,3 +1225,125 @@ test("quotation table is read only while Admin edits the targeted quotation", ()
   assert.equal(run('findRepair(job.repair_id).quotes.length === JSON.parse(original).length'),true);
   assert.equal(run('findRepair(job.repair_id).quotes[0].quotation_id === q.quotation_id'),true);
 });
+
+
+test("quotation CSV column K is a persistent Drive URL and is blank without an uploaded image", () => {
+  const {run}=openDemo();
+  run('const repair=state.repairs[0]; const quote={quotation_id:"URL-Q",image_drive:{id:"drive-image_123",path:"2026/12/image.png"}};');
+  assert.equal(run('quotationCells({repair,quote}).length'),11);
+  assert.equal(run('quotationCells({repair,quote})[10]'),"https://drive.google.com/file/d/drive-image_123/view");
+  assert.equal(run('quotationCells({repair,quote:{image_drive_id:"legacy-id"}})[10]'),"https://drive.google.com/file/d/legacy-id/view");
+  assert.equal(run('quotationCells({repair,quote:{image_data_url:"data:image/png;base64,aGVsbG8="}})[10]'),"");
+  assert.equal(run('quotationCells({repair,quote:null})[10]'),"");
+  assert.equal(run('quotationImageUrl({image_drive:{id:"bad/id"}})'),"");
+  run('location.hash="#quotations"; repair.quotes=[quote]; filters.quoteScope="all"; filters.query=repair.srn;');
+  assert.equal(run('getReport("dashboard").rows[1][10]'),"https://drive.google.com/file/d/drive-image_123/view");
+});
+
+test("Demo edits Visit and Attempt in place, confirms deletion and keeps an audit", () => {
+  const {run,node}=openDemo();
+  run('location.hash="#admin"; const repair=state.repairs[0]; const rid=repair.repair_id; repair.visits=[{visit_id:"V1",scheduled_visit_at:R.today,visit_engineer_id:Object.keys(state.engineers)[0]}]; repair.attempts=[]; const vf={dataset:{form:"record-edit",kind:"visit",repair:rid,key:"V1",updatedAt:repair.updated_at}};');
+  run('openRecordEdit(rid,"visit","V1")');
+  assert.match(node("#dialog-body").innerHTML,/data-form="record-edit"/);
+  run('saveRecordChange(vf,{scheduled_visit_at:R.today,visit_engineer_id:Object.keys(state.engineers)[0],follow_up_required:"yes",next_visit_at:R.today,site_location:"สถานที่ใหม่",edit_reason:"แก้วันนัด"})');
+  assert.equal(run('findRepair(rid).visits.length'),1);
+  assert.equal(run('findRepair(rid).visits[0].site_location'),"สถานที่ใหม่");
+  run('const job=findRepair(rid); job.attempts=[{attempt_id:"A1",attempt_no:4,visit_id:"V1"}]; const df={dataset:{form:"record-delete",kind:"visit",repair:rid,key:"V1",updatedAt:job.updated_at}};');
+  assert.throws(()=>run('saveRecordChange(df,{reason:"ซ้ำ",confirm_srn:job.srn})'),/Attempt/);
+  assert.throws(()=>run('saveRecordChange(df,{reason:"ซ้ำ",confirm_srn:"wrong"})'),/SRN/);
+  run('saveRecordChange({dataset:{form:"record-edit",kind:"attempt",repair:rid,key:"A1",updatedAt:job.updated_at}},{attempt_at:R.today,engineer_id:Object.keys(state.engineers)[0],location_type:"IN_HOUSE",test_result:"PASS",visit_id:"",actions_taken:"แก้ไขการทดสอบ",edit_reason:"บันทึกผิด"})');
+  assert.equal(run('findRepair(rid).attempts[0].attempt_no'),4);
+  run('df.dataset.updatedAt=findRepair(rid).updated_at; saveRecordChange(df,{reason:"ยกเลิก Visit",confirm_srn:job.srn})');
+  assert.equal(run('findRepair(rid).visits.length'),0);
+  assert.equal(run('findRepair(rid).history.at(-1).event_type'),"ลบ Visit");
+  run('openRecordDelete(rid,"repair",rid)');
+  assert.match(node("#dialog-body").innerHTML,/confirm_srn/);
+  run('saveRecordChange({dataset:{form:"record-delete",kind:"repair",repair:rid,key:rid,updatedAt:findRepair(rid).updated_at}},{reason:"งานซ้ำ",confirm_srn:job.srn})');
+  assert.equal(run('Boolean(findRepair(rid))'),false);
+  assert.equal(run('state.deletedRepairs.at(-1).repair_id'),run('rid'));
+  assert.equal(run('R.load().deletedRepairs.at(-1).repair_id'),run('rid'));
+});
+
+test("Sheet CRUD preserves record IDs, blocks linked visits, audits cascade deletion and deduplicates retries", () => {
+  const {save,grids}=openSheetBackend();
+  const fields={srn:"CRUD-1",reported_at:"2026-11-18",customer_name:"Test",brand:"Fotona",model:"SP Dynamis",initial_service_type:"IN_HOUSE",current_location_type:"IN_HOUSE",issue_description:"test",priority:"MEDIUM",status:"PENDING_INSPECTION"};
+  let state=save("create",fields);
+  const rid=state.repairs[0].repair_id;
+  const target=()=>({repairId:rid,updatedAt:state.repairs.find(r=>r.repair_id===rid).updated_at});
+  const visit={scheduled_visit_at:"2026-11-19",visit_engineer_id:"TEC-001",follow_up_required:"no"};
+  state=save("visit",visit,target());
+  const v=state.repairs[0].visits[0];
+  state=save("visit-edit",{...visit,site_location:"เปลี่ยนสถานที่",edit_reason:"บันทึกผิด"},{...target(),quoteId:v.visit_id});
+  assert.equal(state.repairs[0].visits.length,1);
+  assert.equal(state.repairs[0].visits[0].visit_id,v.visit_id);
+  assert.equal(state.repairs[0].visits[0].site_location,"เปลี่ยนสถานที่");
+  const attempt={attempt_at:"2026-11-19",engineer_id:"TEC-001",location_type:"IN_HOUSE",test_result:"FAIL",failure_reason:"รออะไหล่",actions_taken:"ทดสอบ",visit_id:v.visit_id};
+  state=save("attempt",attempt,target());
+  const a=state.repairs[0].attempts[0];
+  const deletion={reason:"ข้อมูลซ้ำ",confirm_srn:"CRUD-1"};
+  assert.throws(()=>save("visit-delete",deletion,{...target(),quoteId:v.visit_id}),/Attempt/);
+  assert.throws(()=>save("attempt-delete",{...deletion,confirm_srn:"wrong"},{...target(),quoteId:a.attempt_id}),/SRN/);
+  assert.throws(()=>save("attempt-edit",{...attempt,edit_reason:"แก้ไข",visit_id:"foreign"},{...target(),quoteId:a.attempt_id}),/ไม่ตรงกับงาน/);
+  assert.throws(()=>save("attempt-edit",{...attempt,edit_reason:"แก้ไข"},{...target(),quoteId:"foreign"}),/ไม่พบข้อมูล/);
+  state=save("attempt-edit",{...attempt,visit_id:"",test_result:"PASS",failure_reason:"",edit_reason:"แก้ผลทดสอบ"},{...target(),quoteId:a.attempt_id});
+  assert.equal(state.repairs[0].attempts[0].attempt_id,a.attempt_id);
+  assert.equal(state.repairs[0].attempts[0].attempt_no,a.attempt_no);
+  assert.equal(state.repairs[0].attempts[0].test_result,"PASS");
+  state=save("visit-delete",deletion,{...target(),quoteId:v.visit_id});
+  assert.equal(state.repairs[0].visits.length,0);
+  state=save("quote",{quotation_number:"Q1",quoted_amount_thb:"100",image_data_url:"data:image/png;base64,iVBORw0KGgo="},target());
+  const q=state.repairs[0].quotes[0];
+  state=save("quote-edit",{quotation_number:"Q2",quoted_at:"2026-11-18",quoted_amount_thb:"0.25"},{...target(),quoteId:q.quotation_id});
+  assert.equal(state.repairs[0].quotes[0].quoted_amount_thb,0.25);
+  assert.equal(state.repairs[0].quotes[0].quotation_number,"Q2");
+  assert.equal(state.repairs[0].quotes[0].image_drive.id,q.image_drive.id);
+  assert.throws(()=>save("quote-delete",deletion,{...target(),quoteId:q.quotation_id,updatedAt:"stale"}),/อีกหน้าจอ/);
+  const retry={...target(),quoteId:q.quotation_id,requestId:"delete-quote-retry"};
+  state=save("quote-delete",deletion,retry);
+  assert.equal(state.repairs[0].quotes.length,0);
+  assert.equal(save("quote-delete",deletion,retry).repairs[0].history.length,state.repairs[0].history.length);
+  state=save("quote",{quoted_amount_thb:"500"},target());
+  const remove={...target(),requestId:"delete-repair-retry"};
+  state=save("repair-delete",deletion,remove);
+  assert.equal(state.repairs.length,0);
+  assert.equal(save("repair-delete",deletion,remove).repairs.length,0);
+  const history=grids.get("Repair_History");
+  const audit=history.rows.find(row=>row[history.rows[0].indexOf("event_type")] === "ลบงานซ่อม");
+  const snapshot=JSON.parse(audit[history.rows[0].indexOf("old_value")]);
+  assert.equal(snapshot.Repair_Attempts.length,1);
+  assert.equal(snapshot.Quotations.length,1);
+  assert.equal(grids.get("Repair_Attempts").rows[1][0],"");
+  state=save("create",{...fields,srn:"CRUD-2"});
+  assert.notEqual(state.repairs[0].repair_id,rid);
+  assert.equal(state.repairs[0].attempts.length,0);
+});
+
+
+test("Live record forms send captured version, record ID and Admin token for edits and deletes", async () => {
+  const {run,dispatch}=openDemo();
+  run('const liveData={...state,role:"ADMIN"}; document.body.dataset.liveDatabase="true"; location.hash="#admin"; repairAdminSession={token:"session",expiresAt:Date.now()+10000}; let sent; window.google={script:{run:{withSuccessHandler(fn){this.done=fn;return this;},withFailureHandler(){return this;},saveRepairDatabase(input){sent=input;this.done(liveData);}}}};');
+  for (const [kind,record,operation] of [["record-edit","visit","visit-edit"],["record-edit","attempt","attempt-edit"],["record-delete","quote","quote-delete"],["record-delete","repair","repair-delete"]]) {
+    const form={dataset:{form:kind,kind:record,repair:"REP-TARGET",key:"CHILD-TARGET",updatedAt:"captured-version"},entries:[["reason","test"],["confirm_srn","SRN"]],querySelector:()=>({}),querySelectorAll:()=>[],isConnected:true};
+    await dispatch("submit",{target:form,preventDefault(){}});
+    assert.equal(run('sent.operation'),operation);
+    assert.equal(run('sent.repairId'),"REP-TARGET");
+    assert.equal(run('sent.quoteId'),"CHILD-TARGET");
+    assert.equal(run('sent.updatedAt'),"captured-version");
+    assert.equal(run('sent.adminToken'),"session");
+  }
+});
+
+test("Replacing a quotation image writes the new Drive ID and rejects an outdated form", () => {
+  const {save,context}=openSheetBackend();
+  let state=save("create",{srn:"IMAGE-EDIT",reported_at:"2026-11-18",customer_name:"Test",brand:"Fotona",model:"SP Dynamis",initial_service_type:"IN_HOUSE",current_location_type:"IN_HOUSE",issue_description:"test",priority:"MEDIUM",status:"PENDING_INSPECTION"});
+  const repairId=state.repairs[0].repair_id;
+  const target=()=>({repairId,updatedAt:state.repairs[0].updated_at});
+  state=save("quote",{quoted_amount_thb:"100",image_data_url:"data:image/png;base64,iVBORw0KGgo="},target());
+  const quoteId=state.repairs[0].quotes[0].quotation_id;
+  const stale={...target(),quoteId};
+  context.storeQuotationImage_=()=>({id:"replacement-id",path:"2026/11/replacement.png"});
+  state=save("quote-edit",{image_data_url:"data:image/png;base64,iVBORw0KGgo="},{...target(),quoteId});
+  assert.equal(state.repairs[0].quotes[0].image_drive.id,"replacement-id");
+  assert.equal(state.repairs[0].quotes[0].quotation_id,quoteId);
+  assert.throws(()=>save("quote-delete",{reason:"ซ้ำ",confirm_srn:"IMAGE-EDIT"},stale),/อีกหน้าจอ/);
+});

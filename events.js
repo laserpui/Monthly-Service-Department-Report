@@ -170,7 +170,7 @@ function saveRepair(form, values) {
     Object.assign(current,data);
   } else {
     const year = R.today.slice(0,4);
-    const number = next.repairs.reduce((maximum,row) => row.repair_id.startsWith("REP-" + year + "-") ? Math.max(maximum,Number(row.repair_id.split("-")[2])) : maximum, 0) + 1;
+    const number = [...next.repairs,...(next.deletedRepairs || [])].reduce((maximum,row) => row.repair_id.startsWith("REP-" + year + "-") ? Math.max(maximum,Number(row.repair_id.split("-")[2])) : maximum, 0) + 1;
     next.repairs.push({ ...data, repair_id:"REP-" + year + "-" + String(number).padStart(5,"0"), created_at:now, history:[R.history("เปิดงาน","รับแจ้งซ่อม","",data.status)], attempts:[], visits:[], quotes:[], parts:[] });
   }
   showSavedAdminRepair(values.srn);
@@ -198,7 +198,7 @@ function saveActivity(form, values) {
   } else if (activity === "attempt") {
     requireRule(values.test_result !== "FAIL" || values.failure_reason, "ระบุสาเหตุที่ซ่อมไม่สำเร็จ");
     requireRule(values.failure_reason !== "อื่น ๆ" || values.failure_note, "ระบุรายละเอียดสาเหตุอื่น ๆ");
-    const attempt_no = row.attempts.length + 1;
+    const attempt_no = Math.max(0,...row.attempts.map(item => Number(item.attempt_no) || 0)) + 1;
     row.attempts.push({ ...values, attempt_id:R.id(), repair_id:row.repair_id, attempt_no, created_at:new Date().toISOString(), created_by:"Admin Demo" });
     entry = R.history("เพิ่มรอบการซ่อม","ครั้งที่ " + attempt_no + " · " + R.tests[values.test_result] + "\n" + values.actions_taken);
   } else if (activity === "transfer") {
@@ -260,7 +260,7 @@ function openQuoteEdit(repairId, quoteId, field = "quotation_status") {
   if (!repairAdminUnlocked()) return render();
   openDialog("แก้ไขใบเสนอราคา",row.srn + " · " + quotationLabel(quote),
     '<form data-form="quote-edit" data-repair="' + esc(repairId) + '" data-key="' + esc(quoteId) + '" data-updated-at="' + esc(row.updated_at || "") + '">' +
-    fields([["quotation_status","สถานะใบเสนอราคา"],["decision_at","วันที่ตัดสินใจ","date"],["rejection_reason","เหตุผลที่ปฏิเสธ","textarea"]],{...quote,decision_at:quote.decision_at ? R.bangkokDay(quote.decision_at) : ""}) +
+    fields(activityDefinitions(row).quote,quote).replace('name="quoted_amount_thb"','name="quoted_amount_thb" step="0.01"').replace('min="1"','min="0"') + quoteImageButton(quote,repairId) + quoteImageField() +
     '<p class="error" role="alert" hidden></p><div class="actions"><button type="button" class="button" data-action="cancel-quote-edit">ยกเลิก</button><button type="submit" class="button primary">บันทึกการแก้ไข</button></div></form>');
   if (["quotation_status","decision_at","rejection_reason"].includes(field)) dialog.querySelector('[name="' + field + '"]')?.focus();
 }
@@ -272,8 +272,16 @@ function saveQuoteEdit(form, values) {
   requireRule((row.updated_at || "") === form.dataset.updatedAt,"มีการแก้ไขงานนี้ กรุณาเปิดฟอร์มใหม่ก่อนบันทึก");
   const keys = ["quotation_status","decision_at","rejection_reason"];
   const changes = Object.fromEntries(keys.map(key => [key,String(values[key] || "").trim()]));
+  for (const key of ["quotation_number","quoted_at","quoted_amount_thb"]) if (Object.hasOwn(values,key)) changes[key] = values[key];
+  if (Object.hasOwn(changes,"quoted_amount_thb")) requireRule(String(changes.quoted_amount_thb).trim() !== "" && Number.isFinite(Number(changes.quoted_amount_thb)) && Number(changes.quoted_amount_thb) >= 0 && Number(changes.quoted_amount_thb) <= 1e12,"จำนวนเงินไม่ถูกต้อง");
+  requireRule(!changes.quoted_at || validRecordDate(changes.quoted_at),"วันที่เสนอราคาไม่ถูกต้อง");
+  if (values.image_data_url) {
+    changes.image_data_url = values.image_data_url; changes.image_name = values.image_name;
+    changes.image_attached_at = new Date().toISOString(); changes.image_archive_label = quote.image_archive_label || "quotation";
+    changes.image_drive = null;
+  }
   requireRule(!changes.decision_at || (/^\d{4}-\d{2}-\d{2}$/.test(changes.decision_at) && !Number.isNaN(Date.parse(changes.decision_at)) && new Date(changes.decision_at).toISOString().slice(0,10) === changes.decision_at),"วันที่ตัดสินใจไม่ถูกต้อง");
-  const old = Object.fromEntries(keys.map(key => [key,quote[key] || ""]));
+  const old = Object.fromEntries(Object.keys(changes).filter(key => key !== "image_data_url").map(key => [key,quote[key] || ""]));
   const entry = R.history("แก้ไขใบเสนอราคา",quotationLabel(quote),JSON.stringify(old),JSON.stringify(changes));
   Object.assign(quote,changes);
   row.history.push(entry);
@@ -317,6 +325,9 @@ document.addEventListener("click", event => {
     const content = target.closest(".copyable-item").querySelector(".copy-content");
     return copyText((content.querySelector(".record-text") || content).innerText);
   }
+  if (action.editRecord) return openRecordEdit(action.repair,action.kind,action.editRecord);
+  if (action.deleteRecord) return openRecordDelete(action.repair,action.kind,action.deleteRecord);
+  if (action.action === "cancel-record") return dialog.close();
   if (action.editQuote) return openQuoteEdit(action.repair,action.editQuote,action.field);
   if (action.action === "cancel-quote-edit") return dialog.close();
   if (action.fillQuoteNumber) return openQuoteNumber(action.repair,action.fillQuoteNumber);
@@ -444,7 +455,7 @@ document.addEventListener("submit", event => {
       document.querySelector('[data-action="chart-range"]').focus();
       return;
     }
-    if (form.dataset.form === "activity") {
+    if (["activity","quote-edit"].includes(form.dataset.form)) {
       const input = form.elements.quote_image;
       const file = input?.files[0];
       if (file) {
@@ -458,6 +469,7 @@ document.addEventListener("submit", event => {
     if (form.dataset.form === "repair") saveRepair(form,values);
     else if (form.dataset.form === "reopen") saveReopenedRepair(form,values);
     else if (form.dataset.form === "quote-edit") saveQuoteEdit(form,values);
+    else if (["record-edit","record-delete"].includes(form.dataset.form)) saveRecordChange(form,values);
     else if (form.dataset.form === "quote-number") saveQuoteNumber(form,values);
     else if (form.dataset.form === "activity") {
       const savedQuote = saveActivity(form,values);
@@ -471,3 +483,75 @@ document.addEventListener("submit", event => {
     error.hidden = false;
   }
 });
+
+const validRecordDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && !isNaN(Date.parse(value)) && new Date(value).toISOString().slice(0,10) === value;
+function canManageRecords() {
+  return isAdmin() && repairAdminUnlocked() && (!isLiveDatabase() || state.role === "ADMIN");
+}
+function openRecordEdit(repairId,kind,key) {
+  if (!canManageRecords() || !recordKinds[kind]) return;
+  const row = findRepair(repairId);
+  const [collection,id,label] = recordKinds[kind];
+  const item = row?.[collection].find(item => item[id] === key);
+  if (!item) return;
+  if (kind === "quote") return openQuoteEdit(repairId,key);
+  openDialog("แก้ไขข้อมูล",row.srn + " · " + label,
+    '<form data-form="record-edit" data-kind="' + kind + '" data-repair="' + esc(repairId) + '" data-key="' + esc(key) + '" data-updated-at="' + esc(row.updated_at || "") + '">' +
+    fields([...activityDefinitions(row)[kind],...(kind === "visit" ? [["site_location","สถานที่เข้าบริการ"]] : []),["edit_reason","เหตุผลการแก้ไข","text",true]],{...item,follow_up_required:item.follow_up_required ? "yes" : "no"}) +
+    '<button type="button" class="button" data-action="cancel-record">ยกเลิก</button>' + formFooter("บันทึกการแก้ไข") + '</form>');
+}
+function openRecordDelete(repairId,kind,key) {
+  if (!canManageRecords() || (kind !== "repair" && !recordKinds[kind])) return;
+  const row = findRepair(repairId);
+  if (!row) return;
+  const spec = recordKinds[kind];
+  const item = kind === "repair" ? row : row[spec[0]].find(item => item[spec[1]] === key);
+  if (!item) return;
+  const label = kind === "repair" ? "งานซ่อมพร้อม Visit, Attempt และใบเสนอราคาทั้งหมด" : spec[2];
+  openDialog("ยืนยันการลบ",row.srn + " · ลบ" + label,
+    '<p>รายการจะถูกนำออกจากระบบและรายงาน โดยเก็บประวัติการลบไว้ รูปเดิมใน Google Drive ยังคงอยู่</p>' +
+    '<form data-form="record-delete" data-kind="' + kind + '" data-repair="' + esc(repairId) + '" data-key="' + esc(key) + '" data-updated-at="' + esc(row.updated_at || "") + '">' +
+    fields([["reason","เหตุผลการลบ","textarea",true],["confirm_srn","พิมพ์ SRN เพื่อยืนยัน","text",true]]) +
+    '<button type="button" class="button" data-action="cancel-record">ยกเลิก</button>' + formFooter("ยืนยันลบข้อมูล") + '</form>');
+}
+function saveRecordChange(form,values) {
+  requireRule(canManageRecords(),"กรุณาเข้าสู่ Admin");
+  const next = copyState();
+  const row = next.repairs.find(item => item.repair_id === form.dataset.repair);
+  requireRule(row && (row.updated_at || "") === form.dataset.updatedAt,"มีการแก้ไขงานนี้ กรุณาเปิดฟอร์มใหม่ก่อนบันทึก");
+  const kind = form.dataset.kind;
+  const spec = recordKinds[kind];
+  const item = kind === "repair" ? row : spec && row[spec[0]].find(item => item[spec[1]] === form.dataset.key);
+  requireRule(item,"ไม่พบข้อมูลที่เลือก");
+  const deleting = form.dataset.form === "record-delete";
+  if (deleting) {
+    requireRule(values.reason?.trim() && values.confirm_srn === row.srn,"กรุณาระบุเหตุผลและพิมพ์ SRN ให้ตรงกับงาน");
+    requireRule(kind !== "visit" || !row.attempts.some(attempt => attempt.visit_id === item.visit_id),"Visit นี้มี Attempt เชื่อมอยู่ กรุณาแก้ไขหรือลบ Attempt ก่อน");
+    const audit = R.history("ลบ " + (spec?.[2] || "งานซ่อม"),values.reason,JSON.stringify(item),"");
+    if (kind === "repair") {
+      (next.deletedRepairs ||= []).push({repair_id:row.repair_id,srn:row.srn,history:[...row.history,audit]});
+      next.repairs = next.repairs.filter(job => job !== row);
+      selectedId = ""; adminTab = "manage";
+    } else { row[spec[0]] = row[spec[0]].filter(record => record !== item); row.history.push(audit); row.updated_at = audit.occurred_at; }
+  } else {
+    requireRule(values.edit_reason?.trim(),"กรุณาระบุเหตุผลการแก้ไข");
+    const changes = Object.fromEntries([...activityDefinitions(row)[kind],...(kind === "visit" ? [["site_location"]] : [])].map(([key]) => [key,String(values[key] || "").trim()]));
+    for (const key of kind === "visit" ? ["scheduled_visit_at","actual_visit_at","next_visit_at"] : ["attempt_at"]) requireRule(!changes[key] || validRecordDate(changes[key]),"วันที่ไม่ถูกต้อง");
+    if (kind === "visit") {
+      requireRule(changes.scheduled_visit_at && Object.hasOwn(next.engineers,changes.visit_engineer_id),"กรุณาระบุวันนัดและช่าง");
+      requireRule(["yes","no"].includes(changes.follow_up_required),"กรุณาเลือกว่าต้องเข้าซ้ำหรือไม่");
+      requireRule(changes.follow_up_required !== "yes" || changes.next_visit_at,"กรุณาระบุวันนัดครั้งต่อไป");
+      changes.follow_up_required = changes.follow_up_required === "yes";
+      changes.site_location ||= R.locations[row.current_location_type];
+    } else {
+      requireRule(changes.attempt_at && changes.actions_taken && Object.hasOwn(next.engineers,changes.engineer_id) && Object.hasOwn(R.locations,changes.location_type) && Object.hasOwn(R.tests,changes.test_result),"กรุณากรอกข้อมูล Attempt ให้ครบ");
+      requireRule(!changes.visit_id || row.visits.some(visit => visit.visit_id === changes.visit_id),"Visit ไม่ตรงกับงานนี้");
+      requireRule(!changes.next_owner_id || Object.hasOwn(next.engineers,changes.next_owner_id),"ไม่พบช่างผู้รับผิดชอบต่อ");
+      requireRule(changes.test_result !== "FAIL" || changes.failure_reason,"ระบุสาเหตุที่ซ่อมไม่สำเร็จ");
+      requireRule(changes.failure_reason !== "อื่น ๆ" || changes.failure_note,"ระบุรายละเอียดสาเหตุอื่น ๆ");
+    }
+    const audit = R.history("แก้ไข " + spec[2],values.edit_reason,JSON.stringify(item),JSON.stringify(changes));
+    Object.assign(item,changes); row.history.push(audit); row.updated_at = audit.occurred_at;
+  }
+  commit(form,next,deleting ? "ลบข้อมูลแล้ว" : "บันทึกการแก้ไขแล้ว");
+}

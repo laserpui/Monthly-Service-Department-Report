@@ -330,3 +330,6 @@ dialog{
 #admin-login-dialog .actions{margin-top:17px}
 #admin-login-dialog .actions button{width:100%;min-height:45px}
 #admin-login-dialog .actions button:disabled{opacity:.66;cursor:wait}
+
+.button.danger{color:#a1202c;border-color:#e8b5bb;background:#fff6f7}
+.button.danger:hover{background:#ffe7eb}

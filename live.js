@@ -192,9 +192,9 @@ async function saveLiveForm(form, values) {
     return;
   }
   const kind = form.dataset.form;
-  const operation = kind === "repair" ? (adminTab === "edit" ? "edit" : "create") : kind === "activity" ? activity : kind;
+  const operation = kind === "repair" ? (adminTab === "edit" ? "edit" : "create") : kind === "activity" ? activity : ["record-edit","record-delete"].includes(kind) ? form.dataset.kind + (kind === "record-edit" ? "-edit" : "-delete") : kind;
   const repairId = operation === "edit" || kind === "activity" ? selectedId : form.dataset.repair || "";
-  const updatedAt = ["reopen","quote-edit"].includes(kind) ? form.dataset.updatedAt : findRepair(repairId)?.updated_at || "";
+  const updatedAt = ["reopen","quote-edit","record-edit","record-delete"].includes(kind) ? form.dataset.updatedAt : findRepair(repairId)?.updated_at || "";
   const quoteId = form.dataset.key || "";
   const fingerprint = JSON.stringify([operation,repairId,updatedAt,quoteId,values]);
   let request = liveRequests.get(form);
@@ -213,6 +213,7 @@ async function saveLiveForm(form, values) {
     if (form.isConnected) {
       if (kind === "repair") showSavedAdminRepair(values.srn);
       if (kind === "reopen") showReopenedAdminRepair(repairId);
+      if (operation === "repair-delete") { selectedId = ""; adminTab = "manage"; }
       if (kind === "activity") activity = operation === "quote" && !values.quotation_number ? "quote" : "progress";
       if (dialog.open) dialog.close();
       render();
