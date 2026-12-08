@@ -117,7 +117,7 @@ function openDemo() {
     dataset:{ route }, setAttribute(name,value) { this[name] = value; }, removeAttribute(name) { delete this[name]; }
   }));
   const context = vm.createContext({
-    Intl, atob, Blob, FormData:class { constructor(form) { return form.entries; } }, crypto:globalThis.crypto, location:{hash:"#dashboard"}, URL, setTimeout:()=>0, clearTimeout(){},
+    Intl, atob, Blob, TextEncoder, FormData:class { constructor(form) { return form.entries; } }, crypto:globalThis.crypto, location:{hash:"#dashboard"}, URL, setTimeout:()=>0, clearTimeout(){},
     document:{body:node("body"),querySelector:selector=>selector.startsWith("form") ? null : node(selector),querySelectorAll:selector=>selector === "[data-route]" ? nav : [],addEventListener:(type,handler)=>listeners.set(type,handler)},
     window:{addEventListener:(type,handler)=>listeners.set(type,handler),scrollTo(){}},
     localStorage:{getItem:key=>local.get(key),setItem:(key,value)=>local.set(key,value)}
@@ -1346,4 +1346,52 @@ test("Replacing a quotation image writes the new Drive ID and rejects an outdate
   assert.equal(state.repairs[0].quotes[0].image_drive.id,"replacement-id");
   assert.equal(state.repairs[0].quotes[0].quotation_id,quoteId);
   assert.throws(()=>save("quote-delete",{reason:"ซ้ำ",confirm_srn:"IMAGE-EDIT"},stale),/อีกหน้าจอ/);
+});
+
+
+function readStoredWorkbook(bytes) {
+  const buffer=Buffer.from(bytes),files={}; let offset=0;
+  while(buffer.readUInt32LE(offset)===0x04034b50) {
+    assert.equal(buffer.readUInt16LE(offset+8),0,'ZIP method must be STORE');
+    const size=buffer.readUInt32LE(offset+18),names=buffer.readUInt16LE(offset+26),extra=buffer.readUInt16LE(offset+28);
+    const name=buffer.subarray(offset+30,offset+30+names).toString('utf8');
+    const start=offset+30+names+extra;
+    files[name]=buffer.subarray(start,start+size).toString('utf8'); offset=start+size;
+  }
+  assert.equal(buffer.readUInt32LE(offset),0x02014b50,'central directory');
+  assert.equal(buffer.readUInt32LE(buffer.length-22),0x06054b50,'end of central directory');
+  assert.equal(buffer.readUInt16LE(buffer.length-12),Object.keys(files).length);
+  return files;
+}
+
+test("quotation XLSX stores native K hyperlinks, Unicode text, decimal amounts and no executable user formulas", () => {
+  const {run}=openDemo();
+  run('const workbookRows=[quotationColumns,["SRN-1","คลินิก & <สาขา>","=HYPERLINK(1)",1234.25,"รออนุมัติ","รอลูกค้าอนุมัติ","2026-12-08","","","เครื่อง","https://drive.google.com/file/d/image-1/view"],["SRN-2","ลูกค้า","Q2",0,"","","","","","",""]];');
+  const files=readStoredWorkbook(run('quotationWorkbook(workbookRows)'));
+  assert.equal(Object.keys(files).length,7);
+  assert.ok(files['xl/worksheets/sheet1.xml'].includes('<hyperlink ref="K2" r:id="rId1"/>'));
+  assert.doesNotMatch(files['xl/worksheets/sheet1.xml'],/<hyperlink ref="K3"/);
+  assert.ok(files['xl/worksheets/sheet1.xml'].includes('<c r="D2" s="3"><v>1234.25</v></c>'));
+  assert.ok(files['xl/worksheets/sheet1.xml'].includes('คลินิก &amp; &lt;สาขา&gt;'));
+  assert.ok(files['xl/worksheets/sheet1.xml'].includes('=HYPERLINK(1)'));
+  assert.doesNotMatch(files['xl/worksheets/sheet1.xml'],/<f[ >]/);
+  assert.ok(files['xl/worksheets/_rels/sheet1.xml.rels'].includes('Target="https://drive.google.com/file/d/image-1/view" TargetMode="External"'));
+  const empty=readStoredWorkbook(run('quotationWorkbook([quotationColumns])'));
+  assert.doesNotMatch(empty['xl/worksheets/sheet1.xml'],/<hyperlinks>/);
+  assert.equal(empty['xl/worksheets/_rels/sheet1.xml.rels'],undefined);
+});
+
+test("quotation export downloads XLSX while other report exports remain CSV", async () => {
+  const {run,dispatch}=openDemo();
+  run('location.hash="#quotations"; const job=state.repairs[0]; job.quotes=[{quotation_id:"EXPORT-X",quotation_number:"Q-X",quoted_amount_thb:10,image_drive:{id:"export-image"}}]; filters.quoteScope="all"; filters.query=job.srn; let downloaded; downloadBlob=(blob,filename)=>{downloaded={blob,filename};};');
+  assert.match(run('exportButton("dashboard")'),/Export Excel/);
+  dispatch('click',{target:{closest:()=>({dataset:{exportView:'dashboard'}})}});
+  assert.match(run('downloaded.filename'),/.xlsx$/);
+  assert.equal(run('downloaded.blob.type'),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  const files=readStoredWorkbook(new Uint8Array(await run('downloaded.blob.arrayBuffer()')));
+  assert.ok(files['xl/worksheets/_rels/sheet1.xml.rels'].includes('export-image'));
+  run('location.hash="#dashboard";');
+  assert.match(run('exportButton("dashboard")'),/Export CSV/);
+  dispatch('click',{target:{closest:()=>({dataset:{exportView:'dashboard'}})}});
+  assert.match(run('downloaded.filename'),/.csv$/);
 });

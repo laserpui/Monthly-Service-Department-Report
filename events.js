@@ -317,6 +317,10 @@ document.addEventListener("click", event => {
   if (action.exportView) {
     const report = getReport(action.exportView,action.key);
     if (!report) return;
+    if (report.format === "xlsx") {
+      downloadBlob(new Blob([quotationWorkbook(report.rows)],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),safeFilename(report.name) + "-" + R.today + ".xlsx");
+      return notify("ส่งออก Excel พร้อมลิงก์รูปภาพแล้ว");
+    }
     downloadBlob(new Blob([csvText(report.rows)],{type:"text/csv;charset=utf-8"}),safeFilename(report.name) + "-" + R.today + ".csv");
     return notify("ส่งออก CSV แล้ว");
   }
