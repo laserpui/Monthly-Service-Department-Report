@@ -2,6 +2,14 @@
 
 Web App ภาษาไทยสำหรับติดตามงานซ่อม ค้นหางานที่เปิดอยู่ จัดการใบเสนอราคา และบันทึกประวัติการดำเนินงาน
 
+## สถานะเผยแพร่ล่าสุด — 8 ธันวาคม 2026
+
+- เผยแพร่ไฟล์เว็บบน GitHub Pages แล้ว: commit b52c2d6
+- อัปเดต RepairWrites.gs และ Index.html ใน Apps Script แล้ว และเผยแพร่เป็นเวอร์ชัน 32 บน deployment เดิม โดยคง URL และสิทธิ์เดิม
+- ตรวจไฟล์หน้าเว็บที่ให้บริการจริงตรงกับไฟล์ในโครงการทั้ง admin.js, events.js, live.js, output.js และ styles.css
+- CSV ที่ดาวน์โหลดจากหน้าเสนอราคาจริงมี 25 รายการ 11 คอลัมน์ คอลัมน์ K เป็นลิงก์รูป Google Drive ถูกต้องครบ 25 รายการ ไม่มีค่าผิดรูปแบบ
+- ตรวจฟอร์มแก้ไข Visit และการเปิด/ยกเลิกหน้าต่างยืนยันลบบน Demo ที่เผยแพร่แล้ว ชุดทดสอบจำลองผ่าน 45 รายการ การตรวจหลังเผยแพร่ไม่ได้แก้ไขหรือลบข้อมูลจริง
+
 ## ฐานข้อมูล Google Sheets ใหม่
 
 ใช้ [Service Repair Tracking Database — ฐานข้อมูลใหม่](https://docs.google.com/spreadsheets/d/1vuoYA9ItELkkk-A3fX50vUW-dRVeS3Zt84zqC9R4kmQ) โดย `google-apps-script/RepairDatabase.gs` กำหนด Spreadsheet ID เป็น `1vuoYA9ItELkkk-A3fX50vUW-dRVeS3Zt84zqC9R4kmQ` ฐานใหม่เริ่มจากข้อมูลหลักของช่าง 14 รายการและค่าเกณฑ์แจ้งเตือน 4 ค่า
