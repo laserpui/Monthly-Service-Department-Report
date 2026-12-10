@@ -2,7 +2,7 @@
 <html lang="th" class="portal-module portal-service-debtors">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>รายการลูกหนี้ Service | Dashboard</title>
     <meta name="description" content="ระบบบันทึกและดึงข้อมูลรายการลูกหนี้ Service แบบ Real-time จาก Google Sheets">
 
@@ -460,42 +460,43 @@
             .btn { padding:0.5rem 0.875rem; font-size:0.8rem; }
         }
     </style>
-    <link id="portal-theme" rel="stylesheet" href="../portal-theme.css?v=4">
+    <link id="portal-theme" rel="stylesheet" href="../portal-theme.css?v=20261210-pages">
     <script src="../table-pagination.js"></script>
 </head>
-<body>
+<body class="module-dashboard">
     <!-- Background Decorative Blobs -->
     <div class="bg-blob"></div>
     <div class="bg-blob"></div>
     <div class="bg-blob"></div>
 
-    <div class="main-wrap">
+    <div class="main-wrap module-shell">
 
         <!-- ====== HEADER ====== -->
-        <header class="header" id="appHeader">
+        <header class="header module-header" id="appHeader">
             <div class="header-left">
                 <div class="header-icon">
                     <i data-lucide="database"></i>
                 </div>
                 <div>
-                    <h1 class="header-title">รายการลูกหนี้ Service</h1>
-                    <p class="header-subtitle">ดึงข้อมูลแบบ Real-time จาก Google Sheets</p>
+                    <p class="module-eyebrow">SERVICE RECEIVABLES</p><h1 class="header-title">รายการลูกหนี้ Service</h1>
+                    <p class="header-subtitle">ตรวจสอบรายการลูกหนี้ ค้นหา Invoice และข้อมูลเครื่อง</p>
                 </div>
             </div>
             <div class="header-actions">
                 <button class="btn btn-glass" id="refreshBtn" title="รีเฟรชข้อมูล">
-                    <i data-lucide="refresh-cw"></i> รีเฟรช
+                    <i data-lucide="refresh-cw"></i> โหลดข้อมูลใหม่
                 </button>
                 <button class="btn btn-success" id="exportBtn" title="ส่งออก CSV">
-                    <i data-lucide="download"></i> Export
+                    <i data-lucide="download"></i> ส่งออก CSV
                 </button>
                 <a href="admin.html" class="btn btn-accent" title="เข้าสู่ระบบหลังบ้าน">
-                    <i data-lucide="shield"></i> Admin
+                    <i data-lucide="shield"></i> จัดการข้อมูล
                 </a>
             </div>
         </header>
 
         <!-- ====== SUMMARY STATS ====== -->
+        <p class="module-section-label">ภาพรวมข้อมูลทั้งหมด</p>
         <div class="stats-grid" id="statsGrid">
             <div class="stat-card">
                 <div class="stat-icon purple"><i data-lucide="file-text"></i></div>
@@ -528,30 +529,15 @@
         </div>
 
         <!-- ====== FILTER BAR ====== -->
-        <div class="filter-bar" id="filterBar">
-            <div class="search-box">
-                <i data-lucide="search"></i>
-                <input type="text" id="searchInput" placeholder="ค้นหาข้อมูล... (ชื่อลูกค้า, เลข Invoice, เครื่อง ฯลฯ)" disabled>
-            </div>
-            <div class="filter-divider"></div>
-            <div class="date-group">
-                <label><i data-lucide="calendar" style="width:14px;height:14px;vertical-align:middle;margin-right:2px"></i> ตั้งแต่</label>
-                <input type="date" id="startDate">
-                <label>ถึง</label>
-                <input type="date" id="endDate">
-                <button class="btn-sm btn-outline" id="clearDateBtn" title="ล้างตัวกรอง">
-                    <i data-lucide="x"></i> ล้าง
-                </button>
-            </div>
-        </div>
-
+<section class="filter-bar module-filter-card" id="filterBar" aria-label="ค้นหาและกรองรายการลูกหนี้"><div class="module-filter-grid"><label class="module-field" for="searchInput"><span>ค้นหารายการลูกหนี้</span><div class="module-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></svg><input type="search" id="searchInput" placeholder="เช่น ชื่อลูกค้า, เลข Invoice, Serial Number" autocomplete="off" disabled></div></label><fieldset class="module-date-filter"><legend class="module-control-label">ช่วงวันที่ในรายการ</legend><div class="module-date-fields"><label class="module-field" for="startDate"><span>ตั้งแต่วันที่</span><input type="date" id="startDate" aria-describedby="dateRangeError"></label><label class="module-field" for="endDate"><span>ถึงวันที่</span><input type="date" id="endDate" aria-describedby="dateRangeError"></label><button type="button" id="clearDateBtn" class="module-button module-button-secondary" title="ล้างเฉพาะช่วงวันที่">ล้างวันที่</button></div></fieldset></div><div class="module-filter-footer"><p>ค้นหาจากข้อมูลทุกคอลัมน์</p><button type="button" id="resetFiltersBtn" class="module-reset" disabled>ล้างตัวกรองทั้งหมด</button></div><p id="dateRangeError" class="module-filter-error" role="alert" hidden>วันที่เริ่มต้นต้องไม่อยู่หลังวันที่สิ้นสุด</p></section>
         <!-- ====== DATA TABLE ====== -->
         <div class="table-section" id="tableSection">
+<header class="module-table-heading"><div><h2>รายการลูกหนี้</h2><p>เลื่อนตารางแนวนอนเพื่อดูยอดเงิน สถานะ และหมายเหตุ</p></div><span class="module-count" role="status">พบ <strong id="footerCount">0</strong> รายการ</span></header>
             <!-- Loading State -->
             <div class="status-container" id="statusContainer">
                 <div id="loadingState">
                     <div class="spinner"></div>
-                    <p class="status-text">กำลังโหลดข้อมูลแบบ Real-time...</p>
+                    <p class="status-text">กำลังโหลดข้อมูลจาก Google Sheets…</p>
                 </div>
                 <div id="errorState" class="hidden">
                     <div class="error-box">
@@ -567,7 +553,7 @@
             </div>
 
             <!-- Table -->
-            <div class="table-wrap hidden" id="tableWrap">
+            <div class="table-wrap hidden" id="tableWrap" tabindex="0" aria-label="ตารางรายการลูกหนี้ เลื่อนได้">
                 <table>
                     <thead id="tableHead"></thead>
                     <tbody id="tableBody"></tbody>
@@ -586,15 +572,12 @@
             <div class="empty-state hidden" id="emptyState">
                 <i data-lucide="search-x"></i>
                 <h3>ไม่พบข้อมูลที่ค้นหา</h3>
-                <p>ลองเปลี่ยนคำค้นหา หรือล้างตัวกรองวันที่</p>
+                <p>ลองเปลี่ยนคำค้นหา หรือกดล้างตัวกรองทั้งหมด</p>
             </div>
         </div>
 
         <!-- ====== FOOTER ====== -->
-        <footer class="footer">
-            <div>อัปเดตล่าสุด: <span class="footer-highlight" id="footerTime">-</span></div>
-            <div>จำนวนที่แสดง: <span class="footer-highlight" id="footerCount">0</span> รายการ</div>
-        </footer>
+<footer class="module-footer"><span id="connectionStatus" role="status">กำลังโหลดข้อมูลจาก Google Sheets</span><span>แสดง 10 รายการต่อหน้า · ส่งออกตามตัวกรอง</span></footer>
 
     </div>
 
@@ -653,7 +636,6 @@
     const statCustomers    = $('statCustomers');
     const statMachines     = $('statMachines');
     const statTime         = $('statTime');
-    const footerTime       = $('footerTime');
     const footerCount      = $('footerCount');
 
     // ============================================
@@ -661,6 +643,9 @@
     // ============================================
     function loadData() {
         pagination.reset(0);
+        $('connectionStatus').textContent = 'กำลังโหลดข้อมูลจาก Google Sheets';
+        $('resetFiltersBtn').disabled = true;
+        exportBtn.disabled = true;
         statusContainer.classList.remove('hidden');
         loadingState.classList.remove('hidden');
         errorState.classList.add('hidden');
@@ -784,6 +769,9 @@
         statusContainer.classList.add('hidden');
         tableWrap.classList.remove('hidden');
         searchInput.disabled = false;
+        $('resetFiltersBtn').disabled = false;
+        exportBtn.disabled = false;
+        $('connectionStatus').textContent = 'ข้อมูลจาก Google Sheets';
 
         // Update stats
         updateStats();
@@ -792,7 +780,6 @@
         const now = new Date();
         const timeStr = now.toLocaleTimeString('th-TH') + ' น.';
         statTime.textContent = timeStr;
-        footerTime.textContent = timeStr;
     }
 
     function updateStats() {
@@ -814,6 +801,7 @@
     }
 
     function showError(msg) {
+        $('connectionStatus').textContent = 'โหลดข้อมูลไม่สำเร็จ';
         loadingState.classList.add('hidden');
         errorState.classList.remove('hidden');
         if (msg) errorDetail.textContent = 'ข้อมูลอ้างอิง: ' + msg;
@@ -839,6 +827,10 @@
     // Filtering
     // ============================================
     function applyFilters() {
+        const invalidRange = Boolean(startDateInput.value && endDateInput.value && startDateInput.value > endDateInput.value);
+        document.getElementById('dateRangeError').hidden = !invalidRange;
+        startDateInput.setAttribute('aria-invalid',String(invalidRange));
+        endDateInput.setAttribute('aria-invalid',String(invalidRange));
         const term = searchInput.value.toLowerCase().trim();
         const startVal = startDateInput.value ? new Date(startDateInput.value).getTime() : null;
         const endVal = endDateInput.value ? new Date(endDateInput.value).setHours(23,59,59,999) : null;
@@ -1030,6 +1022,10 @@
     // ============================================
     // Event Listeners
     // ============================================
+    $('resetFiltersBtn').addEventListener('click', () => {
+        searchInput.value = ''; startDateInput.value = ''; endDateInput.value = '';
+        applyFilters(); searchInput.focus();
+    });
     searchInput.addEventListener('input', applyFilters);
     startDateInput.addEventListener('change', applyFilters);
     endDateInput.addEventListener('change', applyFilters);

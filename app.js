@@ -61,17 +61,32 @@ function showPortalModule(route, module, host) {
     const frame = document.createElement("iframe");
     frame.className = "portal-frame portal-frame-" + route;
     frame.title = module.title;
+    let layoutObserver;
     frame.addEventListener("load", () => {
+      layoutObserver?.disconnect();
       const page = frame.contentDocument;
-      if (!page?.head || page.querySelector("#portal-theme")) return;
+      if (!page?.head) return;
       page.documentElement.classList.add("portal-module", "portal-" + route);
-      const theme = page.createElement("link");
-      theme.id = "portal-theme";
-      theme.rel = "stylesheet";
-      theme.href = new URL("portal-theme.css", document.baseURI).href;
-      page.head.append(theme);
+      if (!page.querySelector("#portal-theme")) {
+        const theme = page.createElement("link");
+        theme.id = "portal-theme";
+        theme.rel = "stylesheet";
+        theme.href = new URL("portal-theme.css?v=20261210-pages", document.baseURI).href;
+        page.head.append(theme);
+      }
+      const shell = page.querySelector(".module-shell");
+      frame.classList.toggle("portal-frame-auto",Boolean(shell));
+      if (!shell) { frame.style.height = ""; return; }
+      const resize = () => {
+        if (frame.hidden) return;
+        const height = Math.ceil(shell.getBoundingClientRect().height) + 4;
+        if (frame.style.height !== height + "px") frame.style.height = height + "px";
+      };
+      layoutObserver = new ResizeObserver(resize);
+      layoutObserver.observe(shell);
+      resize();
     });
-    frame.src = module.path.split("/").map(encodeURIComponent).join("/");
+    frame.src = module.path.split("/").map(encodeURIComponent).join("/") + "?v=20261210-pages";
     portalFrames.set(route, frame);
     host.append(frame);
   }
