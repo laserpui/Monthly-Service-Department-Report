@@ -1395,3 +1395,85 @@ test("quotation export downloads XLSX while other report exports remain CSV", as
   dispatch('click',{target:{closest:()=>({dataset:{exportView:'dashboard'}})}});
   assert.match(run('downloaded.filename'),/.csv$/);
 });
+
+
+test("master editing updates every linked job including closed jobs, preserves IDs and audits old values", () => {
+  const {run,node}=openDemo();
+  run('const original=state.repairs[0]; const cid=original.customer_id; const mid=original.machine_id; const affected=state.repairs.filter(row=>row.machine_id===mid); affected[0].status="CLOSED"; const otherCustomer=Object.keys(state.customers).find(id=>id!==cid);');
+  run('openMasterEdit("customer",cid)');
+  assert.match(node("#dialog-body").innerHTML,/data-form="customer-edit"/);
+  assert.match(node("#dialog-body").innerHTML,/รวมงานที่ปิดแล้ว/);
+  run('const customerForm={dataset:{form:"customer-edit",key:cid,snapshot:JSON.stringify(masterEditData(state,"customer",cid))}}; saveMasterEdit(customerForm,{customer_name:"ชื่อที่แก้ไขแล้ว",edit_reason:"แก้ชื่อสาขา"});');
+  assert.equal(run('state.customers[cid]'),"ชื่อที่แก้ไขแล้ว");
+  assert.equal(run('state.repairs.find(row=>row.repair_id===original.repair_id).customer_id'),run('cid'));
+  assert.match(run('state.repairs.find(row=>row.repair_id===original.repair_id).history.at(-1).old_value'),/customer_name/);
+  run('const machineForm={dataset:{form:"machine-edit",key:mid,snapshot:JSON.stringify(masterEditData(state,"machine",mid))}}; const machineValues={customer_id:otherCustomer,serial_number:"CORRECTED-SN",brand:"Lutronic",model:"Spectra",edit_reason:"แก้ทะเบียนเครื่อง"}; saveMasterEdit(machineForm,machineValues);');
+  assert.equal(run('state.machines.find(row=>row.machine_id===mid).serial_number'),"CORRECTED-SN");
+  assert.equal(run('state.repairs.filter(row=>row.machine_id===mid).every(row=>row.customer_id===otherCustomer && row.serial_number==="CORRECTED-SN" && row.history.at(-1).note==="แก้ทะเบียนเครื่อง")'),true);
+  assert.equal(run('state.repairs.find(row=>row.repair_id===original.repair_id).status'),"CLOSED");
+  assert.throws(()=>run('saveMasterEdit(machineForm,machineValues)'),/เปลี่ยนแปลง/);
+  run('const fresh={dataset:{...machineForm.dataset,snapshot:JSON.stringify(masterEditData(state,"machine",mid))}}');
+  assert.throws(()=>run('saveMasterEdit(fresh,{...machineValues,edit_reason:""})'),/เหตุผล/);
+  assert.throws(()=>run('saveMasterEdit(fresh,{...machineValues,serial_number:state.machines.find(row=>row.machine_id!==mid).serial_number})'),/มีอยู่แล้ว/);
+});
+
+test("Sheet master edits validate snapshots and duplicates, cascade atomically, and retry without duplicate audits", () => {
+  const {context,save,batches}=openSheetBackend();
+  const values={srn:"MASTER-1",reported_at:"2026-11-18",customer_name:"Original",serial_number:"OLD-SN",brand:"Fotona",model:"SP Dynamis",initial_service_type:"IN_HOUSE",current_location_type:"IN_HOUSE",issue_description:"test",priority:"MEDIUM",status:"PENDING_INSPECTION"};
+  let state=save("create",values);
+  state=save("create",{...values,srn:"MASTER-2"});
+  const first=state.repairs[0], cid=first.customer_id, mid=first.machine_id;
+  state=save("create",{...values,srn:"OTHER",customer_name:"Other",serial_number:"OTHER-SN"});
+  const other=state.repairs[2];
+  const snapshot=(kind,id)=>JSON.stringify(context.repairMasterSnapshot_(context.readRepairDatabase_(),kind,id));
+  const rename={record_id:cid,customer_name:"Correct name",edit_reason:"ชื่อผิด",expected_snapshot:snapshot("customer",cid)};
+  assert.throws(()=>save("customer-edit",{...rename,edit_reason:""}),/edit_reason/);
+  assert.throws(()=>save("customer-edit",{...rename,customer_name:"Other"}),/มีอยู่แล้ว/);
+  assert.throws(()=>save("customer-edit",{...rename,expected_snapshot:"{}"}),/เปลี่ยนแปลง/);
+  state=save("customer-edit",rename);
+  assert.equal(state.customers[cid],"Correct name");
+  assert.equal(state.repairs.filter(row=>row.customer_id===cid).every(row=>row.history.at(-1).event_type==="แก้ไขข้อมูลลูกค้า"),true);
+  const edit={record_id:mid,customer_id:other.customer_id,serial_number:"NEW-SN",brand:"Lutronic",model:"Spectra",edit_reason:"แก้เจ้าของและเลขเครื่อง",expected_snapshot:snapshot("machine",mid)};
+  assert.throws(()=>save("machine-edit",{...edit,serial_number:" other-sn "}),/มีอยู่แล้ว/);
+  assert.throws(()=>save("machine-edit",{...edit,customer_id:"missing"}),/ไม่พบลูกค้า/);
+  const count=batches();
+  state=save("machine-edit",edit,{requestId:"master-edit-retry"});
+  assert.equal(batches(),count+1);
+  const updated=state.repairs.filter(row=>row.machine_id===mid);
+  assert.equal(updated.length,2);
+  for (const row of updated) {
+    assert.equal(row.customer_id,other.customer_id);
+    assert.equal(row.serial_number,"NEW-SN");
+    assert.equal(row.model,"Spectra");
+    assert.equal(row.history.at(-1).note,edit.edit_reason);
+    assert.equal(JSON.parse(row.history.at(-1).old_value).serial_number,"OLD-SN");
+    assert.equal(JSON.parse(row.history.at(-1).new_value).customer_name,"Other");
+  }
+  assert.equal(state.repairs[2].serial_number,"OTHER-SN");
+  const historyLength=updated[0].history.length;
+  state=save("machine-edit",edit,{requestId:"master-edit-retry"});
+  assert.equal(batches(),count+1);
+  assert.equal(state.repairs[0].history.length,historyLength);
+  assert.throws(()=>save("machine-edit",edit),/เปลี่ยนแปลง/);
+  assert.throws(()=>save("edit",{...values,edit_reason:"stale"},{repairId:first.repair_id,updatedAt:first.updated_at}),/อีกหน้าจอ/);
+  // A new linked job invalidates the impact count captured when the dialog opened.
+  const captured=snapshot("machine",mid);
+  save("create",{...values,srn:"MASTER-3",customer_name:"Other",serial_number:"NEW-SN",brand:"Lutronic",model:"Spectra"});
+  assert.throws(()=>save("machine-edit",{...edit,serial_number:"ANOTHER",expected_snapshot:captured}),/เปลี่ยนแปลง/);
+  // Unreferenced directory records still produce an audit record.
+  state=save("customer",{name:"No jobs"});
+  const unused=Object.keys(state.customers).find(id=>state.customers[id]==="No jobs");
+  save("customer-edit",{record_id:unused,customer_name:"No jobs corrected",edit_reason:"correct",expected_snapshot:snapshot("customer",unused)});
+  assert.equal(context.readRepairDatabase_().Repair_History.rows.at(-1).event_type,"แก้ไขข้อมูลลูกค้า");
+});
+
+test("Live master edits send captured master and impact snapshots with the Admin token", async () => {
+  const {run}=openDemo();
+  run('const liveData={...state,role:"ADMIN"}; document.body.dataset.liveDatabase="true"; repairAdminSession={token:"session",expiresAt:Date.now()+10000}; let sent; window.google={script:{run:{withSuccessHandler(fn){this.done=fn;return this;},withFailureHandler(){return this;},saveRepairDatabase(input){sent=input;this.done(liveData);}}}};');
+  const script='saveLiveForm({dataset:{form:"machine-edit",key:"MCH-test",snapshot:"captured"},isConnected:true,querySelector:selector=>selector===".error"?{hidden:true}:{disabled:false}},{serial_number:"NEW",edit_reason:"correct"})';
+  await run(script);
+  assert.equal(run('sent.operation'),"machine-edit");
+  assert.equal(run('sent.values.record_id'),"MCH-test");
+  assert.equal(run('sent.values.expected_snapshot'),"captured");
+  assert.equal(run('sent.adminToken'),"session");
+});

@@ -329,6 +329,8 @@ document.addEventListener("click", event => {
     const content = target.closest(".copyable-item").querySelector(".copy-content");
     return copyText((content.querySelector(".record-text") || content).innerText);
   }
+  if (action.editMaster) return openMasterEdit(action.editMaster,document.querySelector("#master-" + action.editMaster).value);
+  if (action.action === "cancel-master-edit") return dialog.close();
   if (action.editRecord) return openRecordEdit(action.repair,action.kind,action.editRecord);
   if (action.deleteRecord) return openRecordDelete(action.repair,action.kind,action.deleteRecord);
   if (action.action === "cancel-record") return dialog.close();
@@ -471,6 +473,7 @@ document.addEventListener("submit", event => {
     }
     if (isLiveDatabase()) return saveLiveForm(form,values);
     if (form.dataset.form === "repair") saveRepair(form,values);
+    else if (["customer-edit","machine-edit"].includes(form.dataset.form)) saveMasterEdit(form,values);
     else if (form.dataset.form === "reopen") saveReopenedRepair(form,values);
     else if (form.dataset.form === "quote-edit") saveQuoteEdit(form,values);
     else if (["record-edit","record-delete"].includes(form.dataset.form)) saveRecordChange(form,values);
@@ -558,4 +561,43 @@ function saveRecordChange(form,values) {
     Object.assign(item,changes); row.history.push(audit); row.updated_at = audit.occurred_at;
   }
   commit(form,next,deleting ? "ลบข้อมูลแล้ว" : "บันทึกการแก้ไขแล้ว");
+}
+
+function saveMasterEdit(form,values) {
+  const next = copyState();
+  const kind = form.dataset.form === "customer-edit" ? "customer" : "machine";
+  const id = form.dataset.key;
+  const before = masterEditData(next,kind,id);
+  requireRule(JSON.stringify(before) === form.dataset.snapshot,"ข้อมูลนี้มีการเปลี่ยนแปลง กรุณาโหลดข้อมูลใหม่และเปิดหน้าต่างแก้ไขอีกครั้ง");
+  const reason = String(values.edit_reason || "").trim();
+  requireRule(reason,"กรุณาระบุเหตุผลการแก้ไข");
+  let changes;
+  if (kind === "customer") {
+    const name = String(values.customer_name || "").trim();
+    requireRule(name,"กรุณาระบุชื่อลูกค้า");
+    requireRule(!Object.entries(next.customers).some(([key,value]) => key !== id && lookupKey(value) === lookupKey(name)),"ชื่อลูกค้านี้มีอยู่แล้ว");
+    changes = {customer_name:name};
+    next.customers[id] = name;
+  } else {
+    changes = Object.fromEntries(["customer_id","brand","model","serial_number"].map(key => [key,String(values[key] || "").trim()]));
+    requireRule(Object.values(changes).every(Boolean),"กรุณากรอกข้อมูลเครื่องให้ครบ");
+    requireRule(Object.hasOwn(next.customers,changes.customer_id),"ไม่พบลูกค้าที่เลือก");
+    requireRule(!next.machines.some(machine => machine.machine_id !== id && lookupKey(machine.serial_number) === lookupKey(changes.serial_number)),"Serial Number นี้มีอยู่แล้ว");
+    const machine = next.machines.find(item => item.machine_id === id);
+    requireRule(machine,"ไม่พบเครื่องที่เลือก");
+    Object.assign(machine,changes);
+  }
+  requireRule(JSON.stringify(before.record) !== JSON.stringify(changes),"ยังไม่มีการเปลี่ยนแปลงข้อมูล");
+  const oldValue = {record_id:id,...before.record,...(kind === "machine" ? {customer_name:next.customers[before.record.customer_id]} : {})};
+  const newValue = {record_id:id,...changes,...(kind === "machine" ? {customer_name:next.customers[changes.customer_id]} : {})};
+  const eventType = kind === "customer" ? "แก้ไขข้อมูลลูกค้า" : "แก้ไขทะเบียนเครื่อง";
+  for (const [repairId] of before.repairs) {
+    const row = next.repairs.find(item => item.repair_id === repairId);
+    if (kind === "machine") Object.assign(row,changes);
+    const entry = R.history(eventType,reason,JSON.stringify(oldValue),JSON.stringify(newValue));
+    row.history.push(entry);
+    row.updated_at = new Date(Math.max(Date.now(),(Date.parse(row.updated_at) || 0) + 1)).toISOString();
+  }
+  if (!before.repairs.length) (next.masterHistory ||= []).push(R.history(eventType,reason,JSON.stringify(oldValue),JSON.stringify(newValue)));
+  commit(form,next,"บันทึกการแก้ไขข้อมูลหลักแล้ว");
 }

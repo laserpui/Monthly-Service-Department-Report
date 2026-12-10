@@ -268,8 +268,8 @@ function settingsForm() {
     '<form data-form="thresholds">' + fieldset("เกณฑ์แจ้งเตือนตามจำนวนครั้งที่ซ่อมไม่ผ่าน", fields([["watch","เฝ้าระวัง","number",true],["repeated","ซ่อมไม่สำเร็จหลายครั้ง","number",true],["manager","ผู้จัดการตรวจสอบ","number",true],["critical","ติดตามเร่งด่วน","number",true]],state.settings)) + formFooter("บันทึกเกณฑ์") + '</form>' +
     '<section class="detail-section"><h3>สถานะงาน</h3><form data-form="status-label">' + fields([pick("code","สถานะ",state.statuses),["label","ชื่อแสดงผล","text",true]]) + formFooter("บันทึกชื่อสถานะ") + '</form></section>' +
     '<section class="detail-section"><h3>ช่างผู้รับผิดชอบ</h3><p class="subtitle">' + esc(Object.values(state.engineers).join(" · ")) + '</p><form data-form="engineer">' + fields([["name","ชื่อช่าง","text",true]]) + formFooter("เพิ่มช่าง") + '</form></section>' +
-    '<section class="detail-section"><h3>ลูกค้า</h3><form data-form="customer">' + fields([["name","ชื่อลูกค้า","text",true]]) + formFooter("เพิ่มลูกค้า") + '</form></section>' +
-    '<section class="detail-section"><h3>ยี่ห้อ รุ่น และเครื่อง</h3><p class="subtitle">' + esc([...new Set(state.machines.map(m => m.brand + " " + m.model))].join(" · ")) + '</p><form data-form="machine">' +
+    '<section class="detail-section"><h3>ลูกค้า</h3>' + masterEditPicker('customer') + '<form data-form="customer">' + fields([["name","ชื่อลูกค้า","text",true]]) + formFooter("เพิ่มลูกค้า") + '</form></section>' +
+    '<section class="detail-section"><h3>ยี่ห้อ รุ่น และเครื่อง</h3>' + masterEditPicker('machine') + '<p class="subtitle">' + esc([...new Set(state.machines.map(m => m.brand + " " + m.model))].join(" · ")) + '</p><form data-form="machine">' +
     fields([pick("customer_id","ลูกค้า",state.customers),["brand","ยี่ห้อ","text",true],["model","รุ่น","text",true],["serial_number","Serial Number","text",true]]) + formFooter("เพิ่มเครื่อง") + '</form></section>';
 }
 
@@ -298,4 +298,34 @@ function adminRecordLists(row) {
     return records("แก้ไข/ลบ " + label,row[collection],item => (kind === "visit" ? visitRecord(item) : attemptRecord(item)) +
       '<div class="data-actions"><button type="button" class="button compact" data-edit-record="' + esc(item[key]) + '" data-kind="' + kind + '" data-repair="' + esc(row.repair_id) + '">แก้ไข ' + label + '</button> ' + recordDeleteButton(row,kind,item[key]) + '</div>');
   }).join("");
+}
+
+// Keep the captured directory record and affected repair versions together.
+function masterEditData(directory,kind,id) {
+  const machine = directory.machines.find(item => item.machine_id === id);
+  const record = kind === "customer"
+    ? {customer_name:directory.customers[id]}
+    : machine && Object.fromEntries(["customer_id","brand","model","serial_number"].map(key => [key,machine[key] || ""]));
+  const repairs = directory.repairs.filter(row => kind === "customer" ? row.customer_id === id : row.machine_id === id);
+  return {record,repairs:repairs.map(row => [row.repair_id,row.updated_at || ""]).sort((a,b) => a[0].localeCompare(b[0]))};
+}
+function masterEditPicker(kind) {
+  const choices = kind === "customer" ? state.customers : Object.fromEntries(state.machines.map(machine =>
+    [machine.machine_id,[machine.serial_number,state.customers[machine.customer_id],machine.brand,machine.model].filter(Boolean).join(" · ")]));
+  return '<div class="toolbar"><label class="field grow"><span>เลือกรายการที่ต้องการแก้ไข</span><select id="master-' + kind + '">' +
+    options(choices,"","เลือกรายการ") + '</select></label><button type="button" class="button" data-edit-master="' + kind + '">แก้ไข' +
+    (kind === "customer" ? 'ลูกค้า' : 'เครื่อง / Serial Number') + '</button></div>';
+}
+function openMasterEdit(kind,id) {
+  if (!["customer","machine"].includes(kind)) return;
+  const snapshot = masterEditData(state,kind,id);
+  if (!id || !snapshot.record || (kind === "customer" && snapshot.record.customer_name === undefined)) return notify("กรุณาเลือกรายการที่ต้องการแก้ไข");
+  const spec = kind === "customer" ? [["customer_name","ชื่อลูกค้า","text",true]] :
+    [pick("customer_id","ลูกค้าเจ้าของเครื่อง",state.customers),["brand","ยี่ห้อ","text",true],["model","รุ่น","text",true],["serial_number","Serial Number","text",true]];
+  openDialog("แก้ไขข้อมูลหลัก",kind === "customer" ? "แก้ไขลูกค้า" : "แก้ไขเครื่อง / Serial Number",
+    '<p class="subtitle">การแก้ไขนี้จะปรับข้อมูลในงานซ่อมที่เชื่อมโยงทั้งหมด ' + snapshot.repairs.length +
+    ' งาน รวมงานที่ปิดแล้ว และเก็บค่าเดิมพร้อมเหตุผลไว้ในประวัติ' + (kind === "machine" ? ' หากเปลี่ยนเจ้าของเครื่อง งานเดิมของเครื่องนี้จะเปลี่ยนลูกค้าตามด้วย' : '') + '</p>' +
+    '<form data-form="' + kind + '-edit" data-key="' + esc(id) + '" data-snapshot="' + esc(JSON.stringify(snapshot)) + '">' +
+    fields([...spec,["edit_reason","เหตุผลการแก้ไข","textarea",true]],snapshot.record) +
+    '<div class="actions"><button type="button" class="button" data-action="cancel-master-edit">ยกเลิก</button></div>' + formFooter("ยืนยันบันทึกการแก้ไข") + '</form>');
 }

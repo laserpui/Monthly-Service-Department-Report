@@ -31,6 +31,8 @@ function saveRepairDatabase(request) {
       else if (op.endsWith('-delete')) deleteRepairData_(ctx,op,row,values,request);
       else if (op === 'reopen') reopenRepairRecord_(ctx,values,row);
       else saveRepairActivity_(ctx,op,row,values,request);
+    } else if (['customer-edit','machine-edit'].includes(op)) {
+      saveRepairMasterEdit_(ctx,op,values);
     } else {
       saveRepairSettings_(ctx,op,values);
     }
@@ -370,4 +372,48 @@ function deleteRepairData_(ctx,op,row,values,request) {
     clearRepairRow_(ctx,ctx.db[name],item);
     repairUpdate_(ctx.writes,ctx.db.Repair_Master,row,{updated_at:ctx.now,updated_by:ctx.email});
   }
+}
+
+function repairMasterSnapshot_(db,kind,id) {
+  const customer = db.Customers.rows.find(item => item.customer_id === id);
+  const machine = db.Machines.rows.find(item => item.machine_id === id);
+  const record = kind === 'customer' ? customer && {customer_name:customer.customer_name} :
+    machine && Object.fromEntries(['customer_id','brand','model','serial_number'].map(key => [key,machine[key] || '']));
+  const repairs = db.Repair_Master.rows.filter(row => kind === 'customer' ? row.customer_id === id : row.machine_id === id);
+  return {record,repairs:repairs.map(row => [row.repair_id,row.updated_at || '']).sort((a,b) => a[0].localeCompare(b[0]))};
+}
+function saveRepairMasterEdit_(ctx,op,values) {
+  const {db,writes,email} = ctx;
+  const kind = op === 'customer-edit' ? 'customer' : 'machine';
+  const id = repairText_(values,'record_id',true);
+  const before = repairMasterSnapshot_(db,kind,id);
+  repairCheck_(before.record,'ไม่พบข้อมูลหลักที่เลือก');
+  // Snapshot can be larger than a normal text field when many repairs are linked.
+  repairCheck_(typeof values.expected_snapshot === 'string' && JSON.stringify(before) === values.expected_snapshot,
+    'ข้อมูลนี้มีการเปลี่ยนแปลง กรุณาโหลดข้อมูลใหม่และเปิดหน้าต่างแก้ไขอีกครั้ง');
+  const reason = repairText_(values,'edit_reason',true);
+  let changes;
+  if (kind === 'customer') {
+    const name = repairText_(values,'customer_name',true);
+    repairCheck_(!db.Customers.rows.some(item => item.customer_id !== id && repairKey_(item.customer_name) === repairKey_(name)),'ชื่อลูกค้านี้มีอยู่แล้ว');
+    changes = {customer_name:name};
+    repairUpdate_(writes,db.Customers,db.Customers.rows.find(item => item.customer_id === id),changes);
+  } else {
+    changes = Object.fromEntries(['customer_id','brand','model','serial_number'].map(key => [key,repairText_(values,key,true)]));
+    repairCheck_(db.Customers.rows.some(item => item.customer_id === changes.customer_id),'ไม่พบลูกค้าที่เลือก');
+    repairCheck_(!db.Machines.rows.some(item => item.machine_id !== id && repairKey_(item.serial_number) === repairKey_(changes.serial_number)),'Serial Number นี้มีอยู่แล้ว');
+    repairUpdate_(writes,db.Machines,db.Machines.rows.find(item => item.machine_id === id),changes);
+  }
+  repairCheck_(JSON.stringify(before.record) !== JSON.stringify(changes),'ยังไม่มีการเปลี่ยนแปลงข้อมูล');
+  const customerName = customerId => db.Customers.rows.find(item => item.customer_id === customerId)?.customer_name || '';
+  const oldValue = {record_id:id,...before.record,...(kind === 'machine' ? {customer_name:customerName(before.record.customer_id)} : {})};
+  const newValue = {record_id:id,...changes,...(kind === 'machine' ? {customer_name:customerName(changes.customer_id)} : {})};
+  const eventType = kind === 'customer' ? 'แก้ไขข้อมูลลูกค้า' : 'แก้ไขทะเบียนเครื่อง';
+  for (const [repairId] of before.repairs) {
+    const row = db.Repair_Master.rows.find(item => item.repair_id === repairId);
+    const updatedAt = new Date(Math.max(Date.parse(ctx.now),(Date.parse(row.updated_at) || 0) + 1)).toISOString();
+    repairUpdate_(writes,db.Repair_Master,row,{...(kind === 'machine' ? changes : {}),updated_at:updatedAt,updated_by:email});
+    repairHistory_(ctx,repairId,eventType,reason,JSON.stringify(oldValue),JSON.stringify(newValue));
+  }
+  if (!before.repairs.length) repairHistory_(ctx,'',eventType,reason,JSON.stringify(oldValue),JSON.stringify(newValue));
 }
