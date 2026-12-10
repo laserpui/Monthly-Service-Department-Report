@@ -15,7 +15,7 @@ const scripts = [];
 const html = template
   .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, filename) => "<style>\n" + read(filename) + "\n</style>")
   .replace(/ *<script defer src="([^"]+)"><\/script>\r?\n/g, (_, filename) => {
-    scripts.push("<script>\n" + read(filename).replace(/<\/script/gi, "<\\/script") + "\n</script>");
+    scripts.push("<script>\n" + read(filename.split("?")[0]).replace(/<\/script/gi, "<\\/script") + "\n</script>");
     return "";
   })
   .replace("<body>", '<body data-live-database="true">')

@@ -124,7 +124,7 @@ function openDemo() {
   });
   const run = code => vm.runInContext(code,context);
   const page = fs.readFileSync(path.join(root,"demo.html"),"utf8");
-  const scripts = [...page.matchAll(/<script defer src="([^"]+)">/g)].map(match => match[1]);
+  const scripts = [...page.matchAll(/<script defer src="([^"]+)">/g)].map(match => match[1].split("?")[0]);
   scripts.forEach(file => run(fs.readFileSync(path.join(root,file),"utf8")));
   const currentRoutes = () => nav.filter(link => link["aria-current"] === "page").map(link => link.dataset.route);
   const dispatch = (type,event) => listeners.get(type)(event);
