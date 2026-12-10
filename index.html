@@ -9,16 +9,17 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css">
-  <script defer src="data.js"></script>
-  <script defer src="app.js"></script>
-  <script defer src="dashboard.js"></script>
-  <script defer src="admin.js?v=20261210-master-edit"></script>
-  <script defer src="output.js"></script>
-  <script defer src="live.js?v=20261210-master-edit"></script>
-  <script defer src="events.js?v=20261210-master-edit"></script>
+  <link rel="stylesheet" href="styles.css?v=20261210-ui">
+  <script defer src="data.js?v=20261210-ui"></script>
+  <script defer src="app.js?v=20261210-ui"></script>
+  <script defer src="dashboard.js?v=20261210-ui"></script>
+  <script defer src="admin.js?v=20261210-ui"></script>
+  <script defer src="output.js?v=20261210-ui"></script>
+  <script defer src="live.js?v=20261210-ui"></script>
+  <script defer src="events.js?v=20261210-ui"></script>
 </head>
 <body data-live-database="true" data-script-url="https://script.google.com/macros/s/AKfycbw_FxrH_1bJS4-ZM60f8OyHh5YfgUDHGxYJO6gSAMiOIw5Va-B27RZghK-K0FXoNtxQKQ/exec">
+  <a class="skip-link" href="#app">ข้ามไปยังเนื้อหา</a>
   <aside class="sidebar">
     <a class="brand" href="#dashboard"><span class="brand-mark" data-icon="wrench"></span><span><strong>Service Repair</strong><small>TRACKING SYSTEM</small></span></a>
     <nav aria-label="เมนูหลัก">
@@ -41,11 +42,11 @@
   <div class="workspace">
     <header class="topbar">
       <div class="breadcrumb"><span>แผนกบริการ</span><span data-icon="chevron"></span><strong id="breadcrumb">Dashboard</strong></div>
-      <div class="data-actions"><span id="source-status" class="demo"><i></i> กำลังโหลด Google Sheets</span>
+      <div class="data-actions"><span id="source-status" class="demo" role="status"><i></i> กำลังโหลด Google Sheets</span>
         <button id="refresh-db" class="button compact" data-action="reload-live-data" hidden>โหลดข้อมูลใหม่</button></div>
     </header>
-    <main id="app"><noscript>เปิด JavaScript เพื่อใช้งานระบบติดตามงานซ่อม</noscript></main>
-    <main id="portal-view" hidden></main>
+    <main id="app" tabindex="-1"><noscript>เปิด JavaScript เพื่อใช้งานระบบติดตามงานซ่อม</noscript></main>
+    <main id="portal-view" tabindex="-1" hidden></main>
   </div>
   <dialog id="dialog" aria-labelledby="dialog-title">
     <div class="dialog-head"><div><p class="eyebrow" id="dialog-kicker"></p><h2 id="dialog-title"></h2></div><button type="button" class="icon-button" id="dialog-close" aria-label="ปิด"><span data-icon="x"></span></button></div>

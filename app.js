@@ -256,6 +256,13 @@ function notify(message) {
 
 document.querySelectorAll("[data-icon]").forEach(element => { element.innerHTML = icon(element.dataset.icon); });
 document.querySelector("#dialog-close").addEventListener("click", () => dialog.close());
+// Keep keyboard navigation inside the current route and preserve entered data.
+document.querySelector(".skip-link")?.addEventListener("click", event => {
+  event.preventDefault();
+  const target = document.querySelector(app.hidden ? "#portal-view" : "#app");
+  target.focus();
+  target.scrollIntoView({block:"start"});
+});
 window.addEventListener("hashchange", () => {
   if (dialog.open) dialog.close();
   clearFilters();

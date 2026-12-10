@@ -346,9 +346,143 @@ dialog{
 .button.danger{color:#a1202c;border-color:#e8b5bb;background:#fff6f7}
 .button.danger:hover{background:#ffe7eb}
 
+/* Workspace polish: shared spacing, readable controls and responsive layouts. */
+:root{--muted:#53657a;--line:#dbe7e8;--panel:rgba(255,255,255,.86);--shadow:0 5px 24px #274c5b08;line-height:1.6}
+body{background:radial-gradient(ellipse at 18% 0,#e1f8f4,transparent 55%),linear-gradient(125deg,#f0faf8,#fbfbf2 60%,#faf1f8)}
+button,input,select,textarea{line-height:1.5}
+button:disabled{cursor:not-allowed;opacity:.55}
+.skip-link{position:fixed;top:10px;left:16px;transform:translateY(-160%);z-index:20;padding:10px 16px;border-radius:10px;background:var(--teal-dark);color:#fff}
+.skip-link:focus{transform:none}
+main:focus{outline:none}
+.sidebar{padding-top:26px;background:#fbfefdde}
+.brand{margin-bottom:35px}
+nav a{min-height:46px;font-weight:600}
+nav a[aria-current=page]{box-shadow:inset 3px 0 var(--teal);font-weight:800}
+.topbar{min-height:66px;background:#ffffff85}
+main{padding-top:30px}
+.hero{margin-bottom:24px;gap:20px}
+h1{font-size:clamp(1.65rem,2.7vw,2.15rem);line-height:1.45;letter-spacing:-.025em}
+h2,h3{line-height:1.6}
+.subtitle{line-height:1.7;max-width:65ch}
+.eyebrow{font-size:.68rem;letter-spacing:.14em;margin-bottom:3px}
+.hero .data-actions{align-self:center}
+.panel{border-color:#dfeae7;border-radius:20px;padding:22px}
+.panel:hover{border-color:#d3e4df}
+.section-head{gap:14px;margin-bottom:16px}
+.section-head p{font-size:.81rem;line-height:1.65}
+.dashboard-overview{grid-template-columns:minmax(0,1.05fr) minmax(0,1.25fr);gap:20px;margin-bottom:20px;align-items:stretch}
+.metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.metric{background:#ffffffd6;border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:4px;box-shadow:0 2px 8px #294b5a03}
+.metric-row{align-items:flex-start}
+.metric-label{font-size:.86rem;line-height:1.65;color:#40566b}
+.metric-value{margin:2px 0 5px;gap:8px}
+.metric-value strong{font-size:2.1rem;font-variant-numeric:tabular-nums}
+.metric small{line-height:1.6;font-size:.76rem}
+.metric:hover{border-color:#92cfc3;box-shadow:0 5px 15px #2344560c}
+.tile-icon{width:32px;height:32px;border-radius:10px}
+.dashboard-status,.dashboard-follow{margin-bottom:20px}
+.dashboard-overview .chart{--plot:176px}
+.chart-summary{gap:14px 24px;margin:18px 0}
+.chart-summary small{line-height:1.7}
+.chart-summary b{font-size:1.35rem;margin-top:3px}
+.status-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:10px}
+.status-card{padding:13px 14px;font-size:.83rem;border-color:#e0e9e7;background:#ffffffd1}
+.status-card strong{font-size:1.25rem;font-variant-numeric:tabular-nums}
+.status-track{height:4px}
+.case{padding:13px 12px;gap:12px;background:#fff}
+.case strong{font-size:.9rem}
+.case small{margin-top:3px}
+.button,.icon-button{min-height:42px;border-radius:10px;padding:9px 14px;line-height:1.5}
+.button.primary{box-shadow:0 3px 8px #087b7519}
+.button.compact{min-height:36px;padding:6px 10px}
+.icon-button{width:42px;padding:0}
+.segment{background:#edf4f1cc;border-color:#dce7e2;padding:5px;gap:4px}
+.segment button{min-height:40px;padding:8px 13px;line-height:1.5}
+.segment button[aria-pressed=true]{color:#06635f;box-shadow:0 2px 6px #24495712}
+.admin-nav{margin-bottom:22px}
+.admin-panel{max-width:1200px}
+.repair-filter-layout{align-items:flex-end;gap:18px 24px;padding:18px;margin:4px 0 18px;border:1px solid #e0eae5;border-radius:14px;background:#f2f7f4b3}
+.repair-filter-layout .repair-toolbar{flex:1 1 520px;max-width:none}
+.toolbar{align-items:flex-end;gap:12px}
+.filter-field{flex:1 1 150px;min-width:0;font-size:.78rem}
+.filter-field>span{color:#53657a}
+.filter-field select{width:100%;max-width:none}
+.search{position:relative;min-height:46px;background:#fff;border-color:#cddedb;margin-top:25px;align-self:flex-end}
+.search-caption{position:absolute;top:-26px;left:0;line-height:21px;font-size:.78rem;font-weight:700;color:#53657a}
+.search input{min-height:44px;font-size:.9rem}
+.repair-toolbar .grow{flex:2 1 250px;max-width:none}
+.repair-date-heading{font-size:.8rem}
+.repair-date-fields{gap:10px}
+.repair-date-fields .field{font-size:.78rem}
+.repair-date-filter legend{margin-bottom:10px}
+select,input:not(.search input,[type=checkbox]),textarea{min-height:46px;background-color:#fff;border-color:#cddbdc;border-radius:10px;padding:10px 12px;font-size:.92rem;font-weight:500;box-shadow:0 1px 2px #24495703}
+select{padding-right:34px}
+:is(input,textarea)::placeholder{color:#738190;font-weight:400;opacity:1}
+:is(input,select,textarea):disabled{background-color:#edf2f3;color:#6b7b88;cursor:not-allowed;opacity:1}
+.field :is(input,select,textarea):focus{border-color:#0d8b7e;outline:2px solid #168e8926;outline-offset:1px}
+textarea{resize:vertical;min-height:108px;line-height:1.8}
+.form-grid{gap:20px 22px;align-items:start}
+.field{gap:7px;font-size:.86rem;font-weight:600;line-height:1.6}
+.field-hint{font-size:.76rem;font-weight:400;line-height:1.6;color:#5c6f7e}
+form>fieldset{padding:18px 20px 22px;border:1px solid #e0e9e6;border-radius:14px;background:#fff9}
+form>fieldset+fieldset{margin-top:22px;padding-top:18px}
+form>fieldset>legend{padding:0 8px;margin-left:-8px;margin-bottom:4px;font-size:.94rem;color:#274d54}
+.form-actions{border-top:1px solid var(--line);padding-top:18px;margin-top:24px;gap:16px}
+.form-actions>small{margin-right:auto;font-size:.78rem;font-weight:400}
+.form-actions em{font-style:normal;color:#af2950}
+.form-actions .primary{min-width:165px}
+.table-scroll{margin-inline:0;border:1px solid #e0e9e7;border-radius:12px;background:#fff;overscroll-behavior-inline:contain}
+table{font-size:.85rem;line-height:1.65}
+th,td{padding:13px 12px}
+th{font-size:.77rem;color:#526579;background:#edf4f1}
+tbody tr:nth-child(even){background:#f8fbfa}
+tbody tr:hover{background:#eaf6f2}
+tbody tr:last-child td{border-bottom:0}
+.table-panel{padding-bottom:16px}
+.pagination{padding-top:12px;margin-top:4px;gap:12px}
+.empty{padding:36px 20px;line-height:1.8}
+dialog{width:min(880px,calc(100% - 32px));border-color:#e2ece9;border-radius:20px;background:#f7fbfa}
+.dialog-head{padding:20px 24px;background:#f7fbfaf5}
+#dialog-body{padding:22px 24px}
+.detail-meta{gap:12px;margin-top:16px}
+.detail-meta>div{padding:12px;border-radius:12px}
+.detail-meta small{margin-bottom:5px}
+.detail-meta strong{font-weight:600;line-height:1.65}
+.detail-section{margin-top:24px}
+.detail-section h3{color:#2c535b;margin-bottom:10px}
+.record{padding:14px;margin-block:10px;line-height:1.75;border-radius:12px}
+.record p{line-height:1.8}
+@media(min-width:1500px){.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.dashboard-overview .chart{--plot:166px}}
+@media(max-width:1200px){.dashboard-overview{grid-template-columns:1fr}.metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.repair-filter-layout .repair-toolbar{flex-basis:100%}}
+@media(max-width:850px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:720px){
+  main{padding:20px 14px 28px}.sidebar{padding:9px 12px;gap:7px}.brand{margin:0}.sidebar nav a{min-height:42px}
+  .topbar{min-height:52px;padding:8px 14px;gap:8px}.breadcrumb{font-size:.77rem}
+  .hero{margin-bottom:20px;gap:12px}.hero .data-actions{align-self:flex-start}.hero .eyebrow{font-size:.61rem}
+  .panel{padding:16px;border-radius:16px}.dashboard-overview{gap:14px;margin-bottom:14px}
+  .metric{padding:14px}.metric-value strong{font-size:1.9rem}.metric-label{font-size:.8rem}.metric .tile-icon{width:28px;height:28px}
+  .dashboard-status,.dashboard-follow{margin-bottom:14px}.status-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.status-card{gap:8px;padding:11px;font-size:.78rem}
+  .repair-filter-layout{padding:14px;gap:16px;margin-bottom:16px}
+  .repair-filter-layout .repair-toolbar{gap:12px;grid-template-columns:repeat(2,minmax(0,1fr));flex-basis:100%}
+  .repair-filter-layout .repair-toolbar .grow{min-width:0;width:100%;grid-column:1/-1}
+  .filter-field{font-size:.77rem}.repair-date-filter{padding-top:0}.repair-date-filter legend{padding-right:0}
+  .repair-date-fields{gap:10px}.repair-date-fields .filter-reset{position:static;grid-column:1/-1;justify-self:end}
+  .search input,.field :is(input,select,textarea){font-size:1rem}.field input[type=date]{min-height:46px;font-size:.93rem}
+  .form-grid{gap:18px 14px}form>fieldset{padding:14px}form>fieldset+fieldset{margin-top:20px}
+  .admin-nav{gap:3px;margin-bottom:18px}.admin-nav button{flex:1 1 45%;font-size:.8rem;min-height:44px}
+  .form-actions{align-items:stretch}.form-actions>small{flex-basis:100%}.form-actions .primary{width:100%}
+  .dialog-head{padding:16px}.dialog-head h2{font-size:1.15rem}#dialog-body{padding:16px}.detail-meta{gap:10px;font-size:.85rem}
+  th,td{padding:12px 10px}.table-scroll{border-radius:10px}.pagination .segment{margin-left:auto}
+}
+@media(max-width:480px){.form-grid{grid-template-columns:1fr}.chart-summary{gap:14px 18px}.chart-summary b{font-size:1.18rem}.case-count{max-width:90px}.data-actions{gap:8px}.detail-meta{grid-template-columns:1fr}.metric-row{gap:5px}.metric .tile-icon{display:none}}
+@media(prefers-reduced-motion:reduce){.skip-link{transition:none}}
+@media(max-width:480px){.repair-filter-layout .repair-toolbar{grid-template-columns:minmax(0,1fr)}.filter-field{width:100%}}
+@media(max-width:720px){main{scroll-margin-top:180px}}
+
 </style>
 </head>
 <body data-live-database="true">
+  <a class="skip-link" href="#app">ข้ามไปยังเนื้อหา</a>
   <aside class="sidebar">
     <a class="brand" href="#dashboard"><span class="brand-mark" data-icon="wrench"></span><span><strong>Service Repair</strong><small>TRACKING SYSTEM</small></span></a>
     <nav aria-label="เมนูหลัก">
@@ -371,11 +505,11 @@ dialog{
   <div class="workspace">
     <header class="topbar">
       <div class="breadcrumb"><span>แผนกบริการ</span><span data-icon="chevron"></span><strong id="breadcrumb">Dashboard</strong></div>
-      <div class="data-actions"><span id="source-status" class="demo"><i></i> ข้อมูลจำลอง</span>
+      <div class="data-actions"><span id="source-status" class="demo" role="status"><i></i> ข้อมูลจำลอง</span>
         <button id="refresh-db" class="button compact" data-action="reload-live-data" hidden>โหลดข้อมูลใหม่</button></div>
     </header>
-    <main id="app"></main>
-    <main id="portal-view" hidden></main>
+    <main id="app" tabindex="-1"></main>
+    <main id="portal-view" tabindex="-1" hidden></main>
   </div>
   <dialog id="dialog" aria-labelledby="dialog-title">
     <div class="dialog-head"><div><p class="eyebrow" id="dialog-kicker"></p><h2 id="dialog-title"></h2></div><button type="button" class="icon-button" id="dialog-close" aria-label="ปิด"><span data-icon="x"></span></button></div>
@@ -786,6 +920,13 @@ function notify(message) {
 
 document.querySelectorAll("[data-icon]").forEach(element => { element.innerHTML = icon(element.dataset.icon); });
 document.querySelector("#dialog-close").addEventListener("click", () => dialog.close());
+// Keep keyboard navigation inside the current route and preserve entered data.
+document.querySelector(".skip-link")?.addEventListener("click", event => {
+  event.preventDefault();
+  const target = document.querySelector(app.hidden ? "#portal-view" : "#app");
+  target.focus();
+  target.scrollIntoView({block:"start"});
+});
 window.addEventListener("hashchange", () => {
   if (dialog.open) dialog.close();
   clearFilters();
@@ -843,7 +984,7 @@ function dashboard() {
     ["ซ่อมไม่สำเร็จหลายครั้ง", repeated, "triangle", "rose", "งานเปิดที่ซ่อมไม่ผ่านตั้งแต่ " + state.settings.repeated + " ครั้ง", "active-repeated"]
   ];
   const follow = active.filter(isSpecial).sort(byRisk);
-  return '<header class="hero"><div><h1>ติดตามงานซ่อม</h1><p class="subtitle">ภาพรวมงานซ่อมทุกสถานะ แนวโน้มการรับแจ้ง และงานที่ต้องติดตาม</p></div></header>' +
+  return '<header class="hero"><div><p class="eyebrow">SERVICE OVERVIEW</p><h1>ติดตามงานซ่อม</h1><p class="subtitle">ภาพรวมงานซ่อมทุกสถานะ แนวโน้มการรับแจ้ง และงานที่ต้องติดตาม</p></div></header>' +
     (portalAvailable() ? '<nav class="portal-shortcuts" aria-label="ข้อมูลฝ่ายบริการ">' +
       Array.from(portalModules, ([route, module]) =>
         '<a class="button" href="#' + route + '">' + icon(module.icon) + esc(module.title) + icon("chevron") + '</a>').join("") + '</nav>' : "") +
@@ -869,7 +1010,7 @@ function dashboardStatuses(total) {
 }
 
 function repairIndex(section) {
-  return '<header class="hero"><div><h1>' + section.title + '</h1><p class="subtitle"' + (isQuotationView() ? ' id="quotation-scope"' : '') + '>' + section.description + '</p></div></header>' + repairList(isQuotationView() ? "รายการใบเสนอราคา" : "รายการงานซ่อม");
+  return '<header class="hero"><div><p class="eyebrow">SERVICE WORKSPACE</p><h1>' + section.title + '</h1><p class="subtitle"' + (isQuotationView() ? ' id="quotation-scope"' : '') + '>' + section.description + '</p></div></header>' + repairList(isQuotationView() ? "รายการใบเสนอราคา" : "รายการงานซ่อม");
 }
 
 function repairList(title) {
@@ -927,7 +1068,7 @@ function tableControls() {
   const section = dashboardSection();
   const quotes = isQuotationView();
   const examples = quotes ? "เลขใบเสนอราคา, ลูกค้า, รุ่น" : "SRN, รุ่น, ช่าง, อาการเสีย";
-  const select = (key,label,choices,placeholder) => '<select aria-label="' + label + '" data-filter="' + key + '">' + options(choices,filters[key],placeholder) + '</select>';
+  const select = (key,label,choices,placeholder) => '<label class="field filter-field"><span>' + label + '</span><select aria-label="' + label + '" data-filter="' + key + '">' + options(choices,filters[key],placeholder) + '</select></label>';
   const locationFilter = () => select("location","สถานที่ซ่อม",R.locations,"ทุกสถานที่");
   const statusFilter = statuses => select("status","สถานะงานซ่อม",statuses,"ทุกสถานะ");
   let controls;
@@ -943,7 +1084,7 @@ function tableControls() {
     controls = statusFilter(state.statuses) + locationFilter();
   }
   const drilldown = !section && filters.flag ? '<span class="badge">' + esc(flagLabels[filters.flag]) + '</span>' : '';
-  return '<div class="repair-filter-layout"><div class="toolbar repair-toolbar"><label class="search grow">' + icon("search") +
+  return '<div class="repair-filter-layout"><div class="toolbar repair-toolbar"><label class="search grow"><span class="search-caption">ค้นหางานซ่อม</span>' + icon("search") +
     '<input type="search" aria-label="ค้นหาด้วยคีย์เวิร์ด" placeholder="ค้นหา เช่น ' + examples + '" value="' + esc(filters.query) + '" data-filter="query"></label>' +
     controls + drilldown + '</div>' + dateRangeControls() + '</div>';
 }
@@ -1093,14 +1234,29 @@ function machineChoices(field, brand = "") {
 }
 const inHouseFields = [["received_at_company_at","วันที่รับเครื่อง","date"],["storage_location","สถานที่เก็บเครื่อง"],["received_by","ผู้รับเครื่อง"],["repair_started_at","วันที่เริ่มซ่อม","date"],["returned_to_customer_at","วันที่ส่งคืน","date"]];
 
+const fieldGuidance = {
+  srn:["เช่น SRN-26-0001","ใช้เลขที่ตรงกับใบงานซ่อม"],
+  customer_name:["ชื่อคลินิก โรงพยาบาล หรือบริษัท",""],
+  serial_number:["Serial Number บนตัวเครื่อง","กรอกเลขเดิมเพื่อค้นหาข้อมูลเครื่องที่เคยบันทึก"],
+  issue_description:["อาการที่พบ ช่วงเวลาที่เกิด และข้อความแจ้งเตือนบนเครื่อง",""],
+  storage_location:["เช่น ชั้น 2 · ห้องซ่อม · ชั้นวาง A",""],
+  service_report_url:["https://…",""],
+  edit_reason:["ระบุสิ่งที่แก้ไขและเหตุผล",""],
+  actions_taken:["อธิบายขั้นตอนตรวจสอบและการซ่อมที่ดำเนินการ",""],
+  next_action:["สิ่งที่ต้องทำต่อในการเข้าบริการครั้งถัดไป",""],
+  close_note:["สรุปผลการดำเนินงานและข้อมูลส่งมอบ","" ]
+};
 function fields(spec, values = {}) {
   return '<div class="form-grid">' + spec.map(([key,label,type = "text",required = false,choices]) => {
     const raw = values[key] ?? "";
     const value = type === "date" && raw && !isNaN(Date.parse(raw)) ? R.bangkokDay(raw) : raw;
+    const [placeholder, hint] = fieldGuidance[key] || ["", ""];
     let input;
     if (choices) input = '<select name="' + key + '" ' + (required ? "required" : "") + '>' + options(choices, value, "เลือก" + label) + '</select>';
-    else if (type === "textarea") input = '<textarea name="' + key + '" rows="2" ' + (required ? "required" : "") + '>' + esc(value) + '</textarea>';
+    else if (type === "textarea") input = '<textarea name="' + key + '" rows="3" ' + (required ? "required" : "") + '>' + esc(value) + '</textarea>';
     else input = '<input type="' + type + '" name="' + key + '" value="' + esc(value) + '" ' + (type === "number" ? 'min="1"' : type === "decimal" ? 'inputmode="decimal"' : "") + ' ' + (required ? "required" : "") + '>';
+    if (placeholder && !choices) input = input.replace('name="' + key + '"','name="' + key + '" placeholder="' + esc(placeholder) + '"');
+    if (hint) input = input.replace('name="' + key + '"','name="' + key + '" aria-describedby="hint-' + key + '"') + '<small class="field-hint" id="hint-' + key + '">' + esc(hint) + '</small>';
     return '<label class="field ' + (type === "textarea" ? "span" : "") + '">' + '<span>' + label + (required ? ' <em aria-label="จำเป็น">*</em>' : "") + '</span>' + input + '</label>';
   }).join("") + '</div>';
 }
@@ -1110,7 +1266,7 @@ const closingFields = [
   pick("test_result","ผลทดสอบ",R.tests),["final_outcome","ผลสรุปงาน","text",true],
   ["service_report_url","ลิงก์รายงานบริการ","url"],["close_note","หมายเหตุปิดงาน","textarea",true]
 ];
-const formFooter = label => '<p class="error" role="alert" hidden></p><div class="actions"><button class="button primary" type="submit">' + icon("check") + ' ' + label + '</button></div>';
+const formFooter = label => '<p class="error" role="alert" hidden></p><div class="actions form-actions"><small>ช่องที่มี <em>*</em> จำเป็นต้องกรอก</small><button class="button primary" type="submit">' + icon("check") + ' ' + label + '</button></div>';
 const fieldset = (title, html, attributes = "") => '<fieldset ' + attributes + '><legend>' + title + '</legend>' + html + '</fieldset>';
 
 function admin() {
@@ -1135,13 +1291,13 @@ function adminSearchControls(tab) {
   const manage = tab === "manage";
   const queryId = manage ? "admin-query" : "update-job-query";
   const searchFields = "SRN, ลูกค้า, Serial Number" + (manage ? ", ช่าง" : "");
-  const toolbar = '<div class="toolbar repair-toolbar"><label class="search grow">' + icon("search") +
+  const toolbar = '<div class="toolbar repair-toolbar"><label class="search grow"><span class="search-caption">ค้นหางานซ่อม</span>' + icon("search") +
     '<input type="search" id="' + queryId + '" data-admin-filter="query" aria-label="ค้นหาจาก ' + searchFields + '" placeholder="ค้นหา ' + searchFields +
     '" value="' + esc(values.query) + '" autocomplete="off" aria-controls="' + (manage ? "admin-results" : "update-job-results") + '"></label>' +
     (manage
-      ? '<select data-admin-filter="status" aria-label="สถานะงานซ่อม">' + options(state.statuses,values.status,"ทุกสถานะ") + '</select>'
-      : '<select data-admin-filter="scope" aria-label="กลุ่มงาน">' + options({open:"งานที่ยังเปิด",closed:"งานที่ปิดแล้ว"},values.scope,"ทุกงาน") +
-        '</select><button type="button" class="button" data-action="reset-admin-filters">รีเซ็ต</button>') + '</div>';
+      ? '<label class="field filter-field"><span>สถานะงานซ่อม</span><select data-admin-filter="status" aria-label="สถานะงานซ่อม">' + options(state.statuses,values.status,"ทุกสถานะ") + '</select></label>'
+      : '<label class="field filter-field"><span>กลุ่มงาน</span><select data-admin-filter="scope" aria-label="กลุ่มงาน">' + options({open:"งานที่ยังเปิด",closed:"งานที่ปิดแล้ว"},values.scope,"ทุกงาน") +
+        '</select></label><button type="button" class="button" data-action="reset-admin-filters">รีเซ็ต</button>') + '</div>';
   return manage ? '<div class="repair-filter-layout">' + toolbar + dateRangeControls(values,true) + '</div>' : toolbar;
 }
 
@@ -1202,7 +1358,7 @@ function adminResults() {
     (results.slice(start,start + size).map(row => '<tr><td><div class="row-copy"><button class="text-button serial" data-open="' + esc(row.repair_id) + '">' + esc(row.srn) + '</button>' + repairCopyButton(row) + '</div></td><td>' + esc(state.customers[row.customer_id]) + '</td><td>' + esc(row.brand + " " + row.model) + '</td><td>' + esc(assignedEngineer(row)) + '</td><td>' + badge(state.statuses[row.status],statusTone(row.status)) +
       '</td><td><button class="button compact" data-edit="' + esc(row.repair_id) + '">แก้ไข</button>' +
       ' ' + (R.active(row) ? '<button class="button compact" data-update="' + esc(row.repair_id) + '">บันทึก</button>' : reopenJobButton(row.repair_id)) +
-      ' ' + recordDeleteButton(row,"repair",row.repair_id) + '</td></tr>').join("") || '<tr><td colspan="6" class="empty">ไม่พบงานซ่อม</td></tr>') + '</tbody></table></div>' +
+      ' ' + recordDeleteButton(row,"repair",row.repair_id) + '</td></tr>').join("") || '<tr><td colspan="6" class="empty">ไม่พบงานซ่อมที่ตรงกับตัวกรอง ลองเปลี่ยนคำค้นหาหรือรีเซ็ตตัวกรอง</td></tr>') + '</tbody></table></div>' +
     (pages > 1 ? '<div class="pagination"><span>หน้า ' + adminPage + ' จาก ' + pages + '</span><div class="segment">' +
       '<button type="button" data-admin-page="' + (adminPage - 1) + '"' + (adminPage === 1 ? ' disabled' : '') + '>ก่อนหน้า</button>' +
       '<button type="button" data-admin-page="' + (adminPage + 1) + '"' + (adminPage === pages ? ' disabled' : '') + '>ถัดไป</button></div></div>' : '');
@@ -1231,15 +1387,22 @@ function repairForm(current) {
     (closed ? badge(state.statuses.CLOSED,statusTone("CLOSED")) : '') + '</header><form data-form="repair">' +
     fieldset("ข้อมูลรับแจ้ง", fields([
       ["srn","เลขที่ใบงานซ่อม (SRN)","text",true],["reported_at","วันที่รับแจ้ง","date",true],
-      ["customer_name","ลูกค้า","text",true],
+      ["customer_name","ลูกค้า","text",true]
+    ],initial)) +
+    fieldset("ข้อมูลเครื่อง", fields([
       pick("brand","ยี่ห้อ",machineChoices("brand")),
       isOtherBrand(initial.brand) ? ["model","รุ่น","text",true] : pick("model","รุ่น",initial.brand ? machineChoices("model",initial.brand) : {}),
-      ["serial_number","Serial Number","text"],
+      ["serial_number","Serial Number","text"]
+    ],initial)) +
+    fieldset("การมอบหมายและสถานะงาน", fields([
       pick("assigned_engineer_id","ช่างผู้รับผิดชอบ",engineers,Boolean(current?.assigned_engineer_id)),
       pick("secondary_engineer_id","ช่างผู้รับผิดชอบคนที่ 2",engineers,false),
       pick("priority","ความเร่งด่วน",R.priorities),
       pick("initial_service_type","ประเภทเมื่อเปิดงาน",R.types),pick("current_location_type","สถานที่ดำเนินงาน",R.locations),
-      ...(current ? [] : [pick("status","สถานะเริ่มต้น", activeStatuses())]),["issue_description","อาการเสียที่แจ้ง","textarea",true]
+      ...(current ? [] : [pick("status","สถานะเริ่มต้น", activeStatuses())])
+    ],initial)) +
+    fieldset("อาการเสียและรายละเอียด", fields([
+      ["issue_description","อาการเสียที่แจ้ง","textarea",true]
     ],initial) + (current ? '<label class="field">เหตุผลการแก้ไข <em aria-label="จำเป็น">*</em><input name="edit_reason" required></label>' : '')) +
     fieldset("ข้อมูล In-House",fields(closed ? inHouseFields.filter(([key]) => key !== "returned_to_customer_at") : inHouseFields,initial),'id="in-house-fields"') +
     (closed ? fieldset("ข้อมูลปิดงาน",fields(closingFields.map(([key,label,type,,choices]) =>
@@ -1340,8 +1503,8 @@ function settingsForm() {
     '<form data-form="thresholds">' + fieldset("เกณฑ์แจ้งเตือนตามจำนวนครั้งที่ซ่อมไม่ผ่าน", fields([["watch","เฝ้าระวัง","number",true],["repeated","ซ่อมไม่สำเร็จหลายครั้ง","number",true],["manager","ผู้จัดการตรวจสอบ","number",true],["critical","ติดตามเร่งด่วน","number",true]],state.settings)) + formFooter("บันทึกเกณฑ์") + '</form>' +
     '<section class="detail-section"><h3>สถานะงาน</h3><form data-form="status-label">' + fields([pick("code","สถานะ",state.statuses),["label","ชื่อแสดงผล","text",true]]) + formFooter("บันทึกชื่อสถานะ") + '</form></section>' +
     '<section class="detail-section"><h3>ช่างผู้รับผิดชอบ</h3><p class="subtitle">' + esc(Object.values(state.engineers).join(" · ")) + '</p><form data-form="engineer">' + fields([["name","ชื่อช่าง","text",true]]) + formFooter("เพิ่มช่าง") + '</form></section>' +
-    '<section class="detail-section"><h3>ลูกค้า</h3><form data-form="customer">' + fields([["name","ชื่อลูกค้า","text",true]]) + formFooter("เพิ่มลูกค้า") + '</form></section>' +
-    '<section class="detail-section"><h3>ยี่ห้อ รุ่น และเครื่อง</h3><p class="subtitle">' + esc([...new Set(state.machines.map(m => m.brand + " " + m.model))].join(" · ")) + '</p><form data-form="machine">' +
+    '<section class="detail-section"><h3>ลูกค้า</h3>' + masterEditPicker('customer') + '<form data-form="customer">' + fields([["name","ชื่อลูกค้า","text",true]]) + formFooter("เพิ่มลูกค้า") + '</form></section>' +
+    '<section class="detail-section"><h3>ยี่ห้อ รุ่น และเครื่อง</h3>' + masterEditPicker('machine') + '<p class="subtitle">' + esc([...new Set(state.machines.map(m => m.brand + " " + m.model))].join(" · ")) + '</p><form data-form="machine">' +
     fields([pick("customer_id","ลูกค้า",state.customers),["brand","ยี่ห้อ","text",true],["model","รุ่น","text",true],["serial_number","Serial Number","text",true]]) + formFooter("เพิ่มเครื่อง") + '</form></section>';
 }
 
@@ -1370,6 +1533,36 @@ function adminRecordLists(row) {
     return records("แก้ไข/ลบ " + label,row[collection],item => (kind === "visit" ? visitRecord(item) : attemptRecord(item)) +
       '<div class="data-actions"><button type="button" class="button compact" data-edit-record="' + esc(item[key]) + '" data-kind="' + kind + '" data-repair="' + esc(row.repair_id) + '">แก้ไข ' + label + '</button> ' + recordDeleteButton(row,kind,item[key]) + '</div>');
   }).join("");
+}
+
+// Keep the captured directory record and affected repair versions together.
+function masterEditData(directory,kind,id) {
+  const machine = directory.machines.find(item => item.machine_id === id);
+  const record = kind === "customer"
+    ? {customer_name:directory.customers[id]}
+    : machine && Object.fromEntries(["customer_id","brand","model","serial_number"].map(key => [key,machine[key] || ""]));
+  const repairs = directory.repairs.filter(row => kind === "customer" ? row.customer_id === id : row.machine_id === id);
+  return {record,repairs:repairs.map(row => [row.repair_id,row.updated_at || ""]).sort((a,b) => a[0].localeCompare(b[0]))};
+}
+function masterEditPicker(kind) {
+  const choices = kind === "customer" ? state.customers : Object.fromEntries(state.machines.map(machine =>
+    [machine.machine_id,[machine.serial_number,state.customers[machine.customer_id],machine.brand,machine.model].filter(Boolean).join(" · ")]));
+  return '<div class="toolbar"><label class="field grow"><span>เลือกรายการที่ต้องการแก้ไข</span><select id="master-' + kind + '">' +
+    options(choices,"","เลือกรายการ") + '</select></label><button type="button" class="button" data-edit-master="' + kind + '">แก้ไข' +
+    (kind === "customer" ? 'ลูกค้า' : 'เครื่อง / Serial Number') + '</button></div>';
+}
+function openMasterEdit(kind,id) {
+  if (!["customer","machine"].includes(kind)) return;
+  const snapshot = masterEditData(state,kind,id);
+  if (!id || !snapshot.record || (kind === "customer" && snapshot.record.customer_name === undefined)) return notify("กรุณาเลือกรายการที่ต้องการแก้ไข");
+  const spec = kind === "customer" ? [["customer_name","ชื่อลูกค้า","text",true]] :
+    [pick("customer_id","ลูกค้าเจ้าของเครื่อง",state.customers),["brand","ยี่ห้อ","text",true],["model","รุ่น","text",true],["serial_number","Serial Number","text",true]];
+  openDialog("แก้ไขข้อมูลหลัก",kind === "customer" ? "แก้ไขลูกค้า" : "แก้ไขเครื่อง / Serial Number",
+    '<p class="subtitle">การแก้ไขนี้จะปรับข้อมูลในงานซ่อมที่เชื่อมโยงทั้งหมด ' + snapshot.repairs.length +
+    ' งาน รวมงานที่ปิดแล้ว และเก็บค่าเดิมพร้อมเหตุผลไว้ในประวัติ' + (kind === "machine" ? ' หากเปลี่ยนเจ้าของเครื่อง งานเดิมของเครื่องนี้จะเปลี่ยนลูกค้าตามด้วย' : '') + '</p>' +
+    '<form data-form="' + kind + '-edit" data-key="' + esc(id) + '" data-snapshot="' + esc(JSON.stringify(snapshot)) + '">' +
+    fields([...spec,["edit_reason","เหตุผลการแก้ไข","textarea",true]],snapshot.record) +
+    '<div class="actions"><button type="button" class="button" data-action="cancel-master-edit">ยกเลิก</button></div>' + formFooter("ยืนยันบันทึกการแก้ไข") + '</form>');
 }
 
 </script>
@@ -1870,6 +2063,7 @@ async function saveLiveForm(form, values) {
   const repairId = operation === "edit" || kind === "activity" ? selectedId : form.dataset.repair || "";
   const updatedAt = ["reopen","quote-edit","record-edit","record-delete"].includes(kind) ? form.dataset.updatedAt : findRepair(repairId)?.updated_at || "";
   const quoteId = form.dataset.key || "";
+  if (["customer-edit","machine-edit"].includes(kind)) values = {...values,record_id:form.dataset.key,expected_snapshot:form.dataset.snapshot};
   const fingerprint = JSON.stringify([operation,repairId,updatedAt,quoteId,values]);
   let request = liveRequests.get(form);
   if (request?.fingerprint !== fingerprint) {
@@ -2245,6 +2439,8 @@ document.addEventListener("click", event => {
     const content = target.closest(".copyable-item").querySelector(".copy-content");
     return copyText((content.querySelector(".record-text") || content).innerText);
   }
+  if (action.editMaster) return openMasterEdit(action.editMaster,document.querySelector("#master-" + action.editMaster).value);
+  if (action.action === "cancel-master-edit") return dialog.close();
   if (action.editRecord) return openRecordEdit(action.repair,action.kind,action.editRecord);
   if (action.deleteRecord) return openRecordDelete(action.repair,action.kind,action.deleteRecord);
   if (action.action === "cancel-record") return dialog.close();
@@ -2387,6 +2583,7 @@ document.addEventListener("submit", event => {
     }
     if (isLiveDatabase()) return saveLiveForm(form,values);
     if (form.dataset.form === "repair") saveRepair(form,values);
+    else if (["customer-edit","machine-edit"].includes(form.dataset.form)) saveMasterEdit(form,values);
     else if (form.dataset.form === "reopen") saveReopenedRepair(form,values);
     else if (form.dataset.form === "quote-edit") saveQuoteEdit(form,values);
     else if (["record-edit","record-delete"].includes(form.dataset.form)) saveRecordChange(form,values);
@@ -2474,6 +2671,45 @@ function saveRecordChange(form,values) {
     Object.assign(item,changes); row.history.push(audit); row.updated_at = audit.occurred_at;
   }
   commit(form,next,deleting ? "ลบข้อมูลแล้ว" : "บันทึกการแก้ไขแล้ว");
+}
+
+function saveMasterEdit(form,values) {
+  const next = copyState();
+  const kind = form.dataset.form === "customer-edit" ? "customer" : "machine";
+  const id = form.dataset.key;
+  const before = masterEditData(next,kind,id);
+  requireRule(JSON.stringify(before) === form.dataset.snapshot,"ข้อมูลนี้มีการเปลี่ยนแปลง กรุณาโหลดข้อมูลใหม่และเปิดหน้าต่างแก้ไขอีกครั้ง");
+  const reason = String(values.edit_reason || "").trim();
+  requireRule(reason,"กรุณาระบุเหตุผลการแก้ไข");
+  let changes;
+  if (kind === "customer") {
+    const name = String(values.customer_name || "").trim();
+    requireRule(name,"กรุณาระบุชื่อลูกค้า");
+    requireRule(!Object.entries(next.customers).some(([key,value]) => key !== id && lookupKey(value) === lookupKey(name)),"ชื่อลูกค้านี้มีอยู่แล้ว");
+    changes = {customer_name:name};
+    next.customers[id] = name;
+  } else {
+    changes = Object.fromEntries(["customer_id","brand","model","serial_number"].map(key => [key,String(values[key] || "").trim()]));
+    requireRule(Object.values(changes).every(Boolean),"กรุณากรอกข้อมูลเครื่องให้ครบ");
+    requireRule(Object.hasOwn(next.customers,changes.customer_id),"ไม่พบลูกค้าที่เลือก");
+    requireRule(!next.machines.some(machine => machine.machine_id !== id && lookupKey(machine.serial_number) === lookupKey(changes.serial_number)),"Serial Number นี้มีอยู่แล้ว");
+    const machine = next.machines.find(item => item.machine_id === id);
+    requireRule(machine,"ไม่พบเครื่องที่เลือก");
+    Object.assign(machine,changes);
+  }
+  requireRule(JSON.stringify(before.record) !== JSON.stringify(changes),"ยังไม่มีการเปลี่ยนแปลงข้อมูล");
+  const oldValue = {record_id:id,...before.record,...(kind === "machine" ? {customer_name:next.customers[before.record.customer_id]} : {})};
+  const newValue = {record_id:id,...changes,...(kind === "machine" ? {customer_name:next.customers[changes.customer_id]} : {})};
+  const eventType = kind === "customer" ? "แก้ไขข้อมูลลูกค้า" : "แก้ไขทะเบียนเครื่อง";
+  for (const [repairId] of before.repairs) {
+    const row = next.repairs.find(item => item.repair_id === repairId);
+    if (kind === "machine") Object.assign(row,changes);
+    const entry = R.history(eventType,reason,JSON.stringify(oldValue),JSON.stringify(newValue));
+    row.history.push(entry);
+    row.updated_at = new Date(Math.max(Date.now(),(Date.parse(row.updated_at) || 0) + 1)).toISOString();
+  }
+  if (!before.repairs.length) (next.masterHistory ||= []).push(R.history(eventType,reason,JSON.stringify(oldValue),JSON.stringify(newValue)));
+  commit(form,next,"บันทึกการแก้ไขข้อมูลหลักแล้ว");
 }
 
 </script>

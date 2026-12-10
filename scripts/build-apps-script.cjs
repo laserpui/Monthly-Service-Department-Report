@@ -13,7 +13,7 @@ fs.writeFileSync(path.join(root,"index.html"),template
   .replace('</main>', '<noscript>เปิด JavaScript เพื่อใช้งานระบบติดตามงานซ่อม</noscript></main>'));
 const scripts = [];
 const html = template
-  .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, filename) => "<style>\n" + read(filename) + "\n</style>")
+  .replace(/<link rel="stylesheet" href="([^"]+)">/g, (_, filename) => "<style>\n" + read(filename.split("?")[0]) + "\n</style>")
   .replace(/ *<script defer src="([^"]+)"><\/script>\r?\n/g, (_, filename) => {
     scripts.push("<script>\n" + read(filename.split("?")[0]).replace(/<\/script/gi, "<\\/script") + "\n</script>");
     return "";

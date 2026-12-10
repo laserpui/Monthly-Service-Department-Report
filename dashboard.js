@@ -45,7 +45,7 @@ function dashboard() {
     ["ซ่อมไม่สำเร็จหลายครั้ง", repeated, "triangle", "rose", "งานเปิดที่ซ่อมไม่ผ่านตั้งแต่ " + state.settings.repeated + " ครั้ง", "active-repeated"]
   ];
   const follow = active.filter(isSpecial).sort(byRisk);
-  return '<header class="hero"><div><h1>ติดตามงานซ่อม</h1><p class="subtitle">ภาพรวมงานซ่อมทุกสถานะ แนวโน้มการรับแจ้ง และงานที่ต้องติดตาม</p></div></header>' +
+  return '<header class="hero"><div><p class="eyebrow">SERVICE OVERVIEW</p><h1>ติดตามงานซ่อม</h1><p class="subtitle">ภาพรวมงานซ่อมทุกสถานะ แนวโน้มการรับแจ้ง และงานที่ต้องติดตาม</p></div></header>' +
     (portalAvailable() ? '<nav class="portal-shortcuts" aria-label="ข้อมูลฝ่ายบริการ">' +
       Array.from(portalModules, ([route, module]) =>
         '<a class="button" href="#' + route + '">' + icon(module.icon) + esc(module.title) + icon("chevron") + '</a>').join("") + '</nav>' : "") +
@@ -71,7 +71,7 @@ function dashboardStatuses(total) {
 }
 
 function repairIndex(section) {
-  return '<header class="hero"><div><h1>' + section.title + '</h1><p class="subtitle"' + (isQuotationView() ? ' id="quotation-scope"' : '') + '>' + section.description + '</p></div></header>' + repairList(isQuotationView() ? "รายการใบเสนอราคา" : "รายการงานซ่อม");
+  return '<header class="hero"><div><p class="eyebrow">SERVICE WORKSPACE</p><h1>' + section.title + '</h1><p class="subtitle"' + (isQuotationView() ? ' id="quotation-scope"' : '') + '>' + section.description + '</p></div></header>' + repairList(isQuotationView() ? "รายการใบเสนอราคา" : "รายการงานซ่อม");
 }
 
 function repairList(title) {
@@ -129,7 +129,7 @@ function tableControls() {
   const section = dashboardSection();
   const quotes = isQuotationView();
   const examples = quotes ? "เลขใบเสนอราคา, ลูกค้า, รุ่น" : "SRN, รุ่น, ช่าง, อาการเสีย";
-  const select = (key,label,choices,placeholder) => '<select aria-label="' + label + '" data-filter="' + key + '">' + options(choices,filters[key],placeholder) + '</select>';
+  const select = (key,label,choices,placeholder) => '<label class="field filter-field"><span>' + label + '</span><select aria-label="' + label + '" data-filter="' + key + '">' + options(choices,filters[key],placeholder) + '</select></label>';
   const locationFilter = () => select("location","สถานที่ซ่อม",R.locations,"ทุกสถานที่");
   const statusFilter = statuses => select("status","สถานะงานซ่อม",statuses,"ทุกสถานะ");
   let controls;
@@ -145,7 +145,7 @@ function tableControls() {
     controls = statusFilter(state.statuses) + locationFilter();
   }
   const drilldown = !section && filters.flag ? '<span class="badge">' + esc(flagLabels[filters.flag]) + '</span>' : '';
-  return '<div class="repair-filter-layout"><div class="toolbar repair-toolbar"><label class="search grow">' + icon("search") +
+  return '<div class="repair-filter-layout"><div class="toolbar repair-toolbar"><label class="search grow"><span class="search-caption">ค้นหางานซ่อม</span>' + icon("search") +
     '<input type="search" aria-label="ค้นหาด้วยคีย์เวิร์ด" placeholder="ค้นหา เช่น ' + examples + '" value="' + esc(filters.query) + '" data-filter="query"></label>' +
     controls + drilldown + '</div>' + dateRangeControls() + '</div>';
 }

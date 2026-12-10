@@ -21,14 +21,29 @@ function machineChoices(field, brand = "") {
 }
 const inHouseFields = [["received_at_company_at","วันที่รับเครื่อง","date"],["storage_location","สถานที่เก็บเครื่อง"],["received_by","ผู้รับเครื่อง"],["repair_started_at","วันที่เริ่มซ่อม","date"],["returned_to_customer_at","วันที่ส่งคืน","date"]];
 
+const fieldGuidance = {
+  srn:["เช่น SRN-26-0001","ใช้เลขที่ตรงกับใบงานซ่อม"],
+  customer_name:["ชื่อคลินิก โรงพยาบาล หรือบริษัท",""],
+  serial_number:["Serial Number บนตัวเครื่อง","กรอกเลขเดิมเพื่อค้นหาข้อมูลเครื่องที่เคยบันทึก"],
+  issue_description:["อาการที่พบ ช่วงเวลาที่เกิด และข้อความแจ้งเตือนบนเครื่อง",""],
+  storage_location:["เช่น ชั้น 2 · ห้องซ่อม · ชั้นวาง A",""],
+  service_report_url:["https://…",""],
+  edit_reason:["ระบุสิ่งที่แก้ไขและเหตุผล",""],
+  actions_taken:["อธิบายขั้นตอนตรวจสอบและการซ่อมที่ดำเนินการ",""],
+  next_action:["สิ่งที่ต้องทำต่อในการเข้าบริการครั้งถัดไป",""],
+  close_note:["สรุปผลการดำเนินงานและข้อมูลส่งมอบ","" ]
+};
 function fields(spec, values = {}) {
   return '<div class="form-grid">' + spec.map(([key,label,type = "text",required = false,choices]) => {
     const raw = values[key] ?? "";
     const value = type === "date" && raw && !isNaN(Date.parse(raw)) ? R.bangkokDay(raw) : raw;
+    const [placeholder, hint] = fieldGuidance[key] || ["", ""];
     let input;
     if (choices) input = '<select name="' + key + '" ' + (required ? "required" : "") + '>' + options(choices, value, "เลือก" + label) + '</select>';
-    else if (type === "textarea") input = '<textarea name="' + key + '" rows="2" ' + (required ? "required" : "") + '>' + esc(value) + '</textarea>';
+    else if (type === "textarea") input = '<textarea name="' + key + '" rows="3" ' + (required ? "required" : "") + '>' + esc(value) + '</textarea>';
     else input = '<input type="' + type + '" name="' + key + '" value="' + esc(value) + '" ' + (type === "number" ? 'min="1"' : type === "decimal" ? 'inputmode="decimal"' : "") + ' ' + (required ? "required" : "") + '>';
+    if (placeholder && !choices) input = input.replace('name="' + key + '"','name="' + key + '" placeholder="' + esc(placeholder) + '"');
+    if (hint) input = input.replace('name="' + key + '"','name="' + key + '" aria-describedby="hint-' + key + '"') + '<small class="field-hint" id="hint-' + key + '">' + esc(hint) + '</small>';
     return '<label class="field ' + (type === "textarea" ? "span" : "") + '">' + '<span>' + label + (required ? ' <em aria-label="จำเป็น">*</em>' : "") + '</span>' + input + '</label>';
   }).join("") + '</div>';
 }
@@ -38,7 +53,7 @@ const closingFields = [
   pick("test_result","ผลทดสอบ",R.tests),["final_outcome","ผลสรุปงาน","text",true],
   ["service_report_url","ลิงก์รายงานบริการ","url"],["close_note","หมายเหตุปิดงาน","textarea",true]
 ];
-const formFooter = label => '<p class="error" role="alert" hidden></p><div class="actions"><button class="button primary" type="submit">' + icon("check") + ' ' + label + '</button></div>';
+const formFooter = label => '<p class="error" role="alert" hidden></p><div class="actions form-actions"><small>ช่องที่มี <em>*</em> จำเป็นต้องกรอก</small><button class="button primary" type="submit">' + icon("check") + ' ' + label + '</button></div>';
 const fieldset = (title, html, attributes = "") => '<fieldset ' + attributes + '><legend>' + title + '</legend>' + html + '</fieldset>';
 
 function admin() {
@@ -63,13 +78,13 @@ function adminSearchControls(tab) {
   const manage = tab === "manage";
   const queryId = manage ? "admin-query" : "update-job-query";
   const searchFields = "SRN, ลูกค้า, Serial Number" + (manage ? ", ช่าง" : "");
-  const toolbar = '<div class="toolbar repair-toolbar"><label class="search grow">' + icon("search") +
+  const toolbar = '<div class="toolbar repair-toolbar"><label class="search grow"><span class="search-caption">ค้นหางานซ่อม</span>' + icon("search") +
     '<input type="search" id="' + queryId + '" data-admin-filter="query" aria-label="ค้นหาจาก ' + searchFields + '" placeholder="ค้นหา ' + searchFields +
     '" value="' + esc(values.query) + '" autocomplete="off" aria-controls="' + (manage ? "admin-results" : "update-job-results") + '"></label>' +
     (manage
-      ? '<select data-admin-filter="status" aria-label="สถานะงานซ่อม">' + options(state.statuses,values.status,"ทุกสถานะ") + '</select>'
-      : '<select data-admin-filter="scope" aria-label="กลุ่มงาน">' + options({open:"งานที่ยังเปิด",closed:"งานที่ปิดแล้ว"},values.scope,"ทุกงาน") +
-        '</select><button type="button" class="button" data-action="reset-admin-filters">รีเซ็ต</button>') + '</div>';
+      ? '<label class="field filter-field"><span>สถานะงานซ่อม</span><select data-admin-filter="status" aria-label="สถานะงานซ่อม">' + options(state.statuses,values.status,"ทุกสถานะ") + '</select></label>'
+      : '<label class="field filter-field"><span>กลุ่มงาน</span><select data-admin-filter="scope" aria-label="กลุ่มงาน">' + options({open:"งานที่ยังเปิด",closed:"งานที่ปิดแล้ว"},values.scope,"ทุกงาน") +
+        '</select></label><button type="button" class="button" data-action="reset-admin-filters">รีเซ็ต</button>') + '</div>';
   return manage ? '<div class="repair-filter-layout">' + toolbar + dateRangeControls(values,true) + '</div>' : toolbar;
 }
 
@@ -130,7 +145,7 @@ function adminResults() {
     (results.slice(start,start + size).map(row => '<tr><td><div class="row-copy"><button class="text-button serial" data-open="' + esc(row.repair_id) + '">' + esc(row.srn) + '</button>' + repairCopyButton(row) + '</div></td><td>' + esc(state.customers[row.customer_id]) + '</td><td>' + esc(row.brand + " " + row.model) + '</td><td>' + esc(assignedEngineer(row)) + '</td><td>' + badge(state.statuses[row.status],statusTone(row.status)) +
       '</td><td><button class="button compact" data-edit="' + esc(row.repair_id) + '">แก้ไข</button>' +
       ' ' + (R.active(row) ? '<button class="button compact" data-update="' + esc(row.repair_id) + '">บันทึก</button>' : reopenJobButton(row.repair_id)) +
-      ' ' + recordDeleteButton(row,"repair",row.repair_id) + '</td></tr>').join("") || '<tr><td colspan="6" class="empty">ไม่พบงานซ่อม</td></tr>') + '</tbody></table></div>' +
+      ' ' + recordDeleteButton(row,"repair",row.repair_id) + '</td></tr>').join("") || '<tr><td colspan="6" class="empty">ไม่พบงานซ่อมที่ตรงกับตัวกรอง ลองเปลี่ยนคำค้นหาหรือรีเซ็ตตัวกรอง</td></tr>') + '</tbody></table></div>' +
     (pages > 1 ? '<div class="pagination"><span>หน้า ' + adminPage + ' จาก ' + pages + '</span><div class="segment">' +
       '<button type="button" data-admin-page="' + (adminPage - 1) + '"' + (adminPage === 1 ? ' disabled' : '') + '>ก่อนหน้า</button>' +
       '<button type="button" data-admin-page="' + (adminPage + 1) + '"' + (adminPage === pages ? ' disabled' : '') + '>ถัดไป</button></div></div>' : '');
@@ -159,15 +174,22 @@ function repairForm(current) {
     (closed ? badge(state.statuses.CLOSED,statusTone("CLOSED")) : '') + '</header><form data-form="repair">' +
     fieldset("ข้อมูลรับแจ้ง", fields([
       ["srn","เลขที่ใบงานซ่อม (SRN)","text",true],["reported_at","วันที่รับแจ้ง","date",true],
-      ["customer_name","ลูกค้า","text",true],
+      ["customer_name","ลูกค้า","text",true]
+    ],initial)) +
+    fieldset("ข้อมูลเครื่อง", fields([
       pick("brand","ยี่ห้อ",machineChoices("brand")),
       isOtherBrand(initial.brand) ? ["model","รุ่น","text",true] : pick("model","รุ่น",initial.brand ? machineChoices("model",initial.brand) : {}),
-      ["serial_number","Serial Number","text"],
+      ["serial_number","Serial Number","text"]
+    ],initial)) +
+    fieldset("การมอบหมายและสถานะงาน", fields([
       pick("assigned_engineer_id","ช่างผู้รับผิดชอบ",engineers,Boolean(current?.assigned_engineer_id)),
       pick("secondary_engineer_id","ช่างผู้รับผิดชอบคนที่ 2",engineers,false),
       pick("priority","ความเร่งด่วน",R.priorities),
       pick("initial_service_type","ประเภทเมื่อเปิดงาน",R.types),pick("current_location_type","สถานที่ดำเนินงาน",R.locations),
-      ...(current ? [] : [pick("status","สถานะเริ่มต้น", activeStatuses())]),["issue_description","อาการเสียที่แจ้ง","textarea",true]
+      ...(current ? [] : [pick("status","สถานะเริ่มต้น", activeStatuses())])
+    ],initial)) +
+    fieldset("อาการเสียและรายละเอียด", fields([
+      ["issue_description","อาการเสียที่แจ้ง","textarea",true]
     ],initial) + (current ? '<label class="field">เหตุผลการแก้ไข <em aria-label="จำเป็น">*</em><input name="edit_reason" required></label>' : '')) +
     fieldset("ข้อมูล In-House",fields(closed ? inHouseFields.filter(([key]) => key !== "returned_to_customer_at") : inHouseFields,initial),'id="in-house-fields"') +
     (closed ? fieldset("ข้อมูลปิดงาน",fields(closingFields.map(([key,label,type,,choices]) =>
