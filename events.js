@@ -313,6 +313,7 @@ document.addEventListener("click", event => {
   const target = event.target.closest("button, a, [data-open]");
   if (!target) return;
   const action = target.dataset;
+  if (action.keywordOption) return selectKeywordOption(target);
   if (action.action === "reload-live-data") return loadLiveDatabase();
   if (action.exportView) {
     const report = getReport(action.exportView,action.key);
@@ -433,6 +434,7 @@ document.addEventListener("change", event => {
   }
 });
 document.addEventListener("input", event => {
+  if (event.target.dataset.keywordInput === "true") updateKeywordPicker(event.target);
   if (event.target.dataset.filter === "query") {
     filters.query = event.target.value;
     tablePage = 1;
@@ -601,3 +603,31 @@ function saveMasterEdit(form,values) {
   if (!before.repairs.length) (next.masterHistory ||= []).push(R.history(eventType,reason,JSON.stringify(oldValue),JSON.stringify(newValue)));
   commit(form,next,"บันทึกการแก้ไขข้อมูลหลักแล้ว");
 }
+
+// Search pickers keep record IDs separate from the text the user types.
+document.addEventListener("keydown", event => {
+  const input = event.target;
+  if (input.dataset.keywordInput !== "true" || event.isComposing) return;
+  const picker = input.closest(".keyword-picker");
+  const list = picker.querySelector(".keyword-results");
+  if (event.key === "Escape") { closeKeywordPicker(picker); event.preventDefault(); return; }
+  if (!["ArrowDown","ArrowUp","Enter"].includes(event.key)) return;
+  if (list.hidden) {
+    if (event.key === "Enter") return;
+    updateKeywordPicker(input,false);
+  }
+  const buttons = [...list.querySelectorAll("button")];
+  if (!buttons.length) { if (event.key === "Enter") event.preventDefault(); return; }
+  event.preventDefault();
+  let index = Number(picker.dataset.activeIndex ?? -1);
+  if (event.key === "Enter") return selectKeywordOption(buttons[Math.max(0,index)]);
+  index = event.key === "ArrowDown" ? (index + 1) % buttons.length : (index <= 0 ? buttons.length - 1 : index - 1);
+  picker.dataset.activeIndex = String(index);
+  buttons.forEach((button,i) => button.setAttribute("aria-selected",String(i === index)));
+  input.setAttribute("aria-activedescendant",buttons[index].id);
+  buttons[index].scrollIntoView({block:"nearest"});
+});
+document.addEventListener("focusout", event => {
+  const picker = event.target.closest(".keyword-picker");
+  if (picker && !picker.contains(event.relatedTarget)) closeKeywordPicker(picker);
+});

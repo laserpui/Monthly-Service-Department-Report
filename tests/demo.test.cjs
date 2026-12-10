@@ -1477,3 +1477,30 @@ test("Live master edits send captured master and impact snapshots with the Admin
   assert.equal(run('sent.values.expected_snapshot'),"captured");
   assert.equal(run('sent.adminToken'),"session");
 });
+
+test("master keyword search matches combined fields and clears stale record IDs when typing", () => {
+  const {run}=openDemo();
+  run(`state.customers={"CUS-A":"Alpha Clinic","CUS-B":"Beta Skin"};
+       state.machines=[{machine_id:"M-A",customer_id:"CUS-A",serial_number:"SN-123",brand:"Quanta",model:"Discovery Pico"},
+                       {machine_id:"M-B",customer_id:"CUS-B",serial_number:"SN-456",brand:"Fotona",model:"SP Dynamis"}];`);
+  assert.equal(run('keywordChoices("customers","clinic ALPHA")[0][0]'),"CUS-A");
+  assert.equal(run('keywordChoices("machines","pico 123 alpha")[0][0]'),"M-A");
+  assert.equal(run('keywordChoices("machines","pico beta").length'),0);
+  run(`const selectedMaster={value:"CUS-A"}, lookupStatus={textContent:""}, lookupList={id:"matches",innerHTML:"",hidden:true};
+       const lookupInput={value:"beta",setAttribute(){},removeAttribute(){},focus(){},closest(){return lookupPicker}};
+       const lookupPicker={dataset:{keywordSource:"customers"},querySelector(selector){
+         return selector==='input[type="hidden"]' ? selectedMaster : selector==='.keyword-results' ? lookupList : selector==='.keyword-input' ? lookupInput : lookupStatus;
+       }};
+       updateKeywordPicker(lookupInput,false);`);
+  assert.equal(run('selectedMaster.value'),"CUS-A");
+  run('updateKeywordPicker(lookupInput)');
+  assert.equal(run('selectedMaster.value'),"");
+  assert.equal(run('lookupList.hidden'),false);
+  run('selectKeywordOption({dataset:{keywordOption:"CUS-B"},textContent:"Beta Skin",closest(){return lookupPicker}})');
+  assert.equal(run('selectedMaster.value'),"CUS-B");
+  assert.equal(run('lookupInput.value'),"Beta Skin");
+  assert.equal(run('lookupList.hidden'),true);
+  run('lookupInput.value="no match";updateKeywordPicker(lookupInput)');
+  assert.equal(run('selectedMaster.value'),"");
+  assert.match(run('lookupList.innerHTML'),/ไม่พบรายการ/);
+});

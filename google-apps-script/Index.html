@@ -479,6 +479,33 @@ dialog{width:min(880px,calc(100% - 32px));border-color:#e2ece9;border-radius:20p
 @media(max-width:480px){.repair-filter-layout .repair-toolbar{grid-template-columns:minmax(0,1fr)}.filter-field{width:100%}}
 @media(max-width:720px){main{scroll-margin-top:180px}}
 
+/* Keyword lookup keeps long master lists out of the settings page. */
+.keyword-picker{position:relative;min-width:0}
+.keyword-search{display:flex;align-items:center;gap:8px;border:1px solid #cddbdc;border-radius:10px;background:#fff;padding-left:12px;color:var(--muted)}
+.keyword-search:focus-within{border-color:var(--teal);box-shadow:0 0 0 3px #168e8920}
+.keyword-search input.keyword-input{width:100%;border:0;background:transparent;box-shadow:none;outline:none;min-width:0;padding-left:0}
+.keyword-search input.keyword-input:focus{outline:none;box-shadow:none}
+.keyword-results{position:absolute;inset:calc(100% - 20px) 0 auto;z-index:4;max-height:270px;overflow:auto;padding:5px;border:1px solid #bfd8d1;border-radius:12px;background:#fff;box-shadow:0 10px 26px #24495720}
+.keyword-results button{display:block;width:100%;padding:11px 12px;border:0;border-radius:8px;background:#fff;text-align:left;font-size:.87rem;font-weight:500;white-space:normal;overflow-wrap:anywhere}
+.keyword-results button:hover,.keyword-results button[aria-selected=true],.keyword-results button:focus-visible{background:#e4f5ef;color:var(--teal-dark)}
+.keyword-results .empty{padding:18px 12px;font-size:.85rem}
+.keyword-status{font-size:.74rem;font-weight:400;line-height:1.6}
+.master-edit-picker{align-items:center;gap:12px;margin-top:12px;margin-bottom:20px}
+.master-edit-picker>.keyword-picker{flex:1 1 380px;max-width:600px}
+.master-edit-picker>.button{margin-top:5px}
+.master-add-form{display:grid;grid-template-columns:minmax(0,400px) auto;justify-content:start;align-items:start;gap:12px;margin-top:18px}
+.master-add-form>.form-grid{grid-template-columns:1fr}
+.master-add-form>.error{grid-column:1/-1;order:3;margin:0}
+.master-add-form>.form-actions{margin:28px 0 0;padding:0;border:0}
+.master-add-form>.form-actions>small{display:none}
+.master-add-form>.form-actions>.button{min-width:130px}
+@media(max-width:580px){.master-add-form{grid-template-columns:1fr}.master-add-form>.form-actions{margin:0;justify-content:flex-start}.master-add-form>.form-actions>.button{width:auto}.master-edit-picker>.keyword-picker{flex-basis:100%;max-width:none}.master-edit-picker>.button{margin-top:0}.keyword-results{max-height:220px}}
+.keyword-search{position:relative}
+.keyword-results{inset:calc(100% + 4px) 0 auto}
+.master-edit-picker{align-items:flex-start}
+.master-edit-picker>.button{margin-top:32px}
+@media(max-width:580px){.master-edit-picker>.button{margin-top:0}}
+
 </style>
 </head>
 <body data-live-database="true">
@@ -1246,17 +1273,20 @@ const fieldGuidance = {
   next_action:["สิ่งที่ต้องทำต่อในการเข้าบริการครั้งถัดไป",""],
   close_note:["สรุปผลการดำเนินงานและข้อมูลส่งมอบ","" ]
 };
+let fieldGroupSequence = 0;
 function fields(spec, values = {}) {
+  const hintPrefix = "field-" + (++fieldGroupSequence) + "-";
   return '<div class="form-grid">' + spec.map(([key,label,type = "text",required = false,choices]) => {
     const raw = values[key] ?? "";
     const value = type === "date" && raw && !isNaN(Date.parse(raw)) ? R.bangkokDay(raw) : raw;
     const [placeholder, hint] = fieldGuidance[key] || ["", ""];
+    if (key === "customer_id" && choices) return keywordPicker(label === "ลูกค้าเจ้าของเครื่อง" ? "edit-owner-customer" : "owner-customer",label,"customers",value,key,required);
     let input;
     if (choices) input = '<select name="' + key + '" ' + (required ? "required" : "") + '>' + options(choices, value, "เลือก" + label) + '</select>';
     else if (type === "textarea") input = '<textarea name="' + key + '" rows="3" ' + (required ? "required" : "") + '>' + esc(value) + '</textarea>';
     else input = '<input type="' + type + '" name="' + key + '" value="' + esc(value) + '" ' + (type === "number" ? 'min="1"' : type === "decimal" ? 'inputmode="decimal"' : "") + ' ' + (required ? "required" : "") + '>';
     if (placeholder && !choices) input = input.replace('name="' + key + '"','name="' + key + '" placeholder="' + esc(placeholder) + '"');
-    if (hint) input = input.replace('name="' + key + '"','name="' + key + '" aria-describedby="hint-' + key + '"') + '<small class="field-hint" id="hint-' + key + '">' + esc(hint) + '</small>';
+    if (hint) input = input.replace('name="' + key + '"','name="' + key + '" aria-describedby="' + hintPrefix + key + '"') + '<small class="field-hint" id="' + hintPrefix + key + '">' + esc(hint) + '</small>';
     return '<label class="field ' + (type === "textarea" ? "span" : "") + '">' + '<span>' + label + (required ? ' <em aria-label="จำเป็น">*</em>' : "") + '</span>' + input + '</label>';
   }).join("") + '</div>';
 }
@@ -1502,9 +1532,9 @@ function settingsForm() {
   return '<header class="section-head"><div><h2>ข้อมูลหลักและตั้งค่า</h2><p>' + (isLiveDatabase() ? "การตั้งค่าใช้กับผู้ใช้ฐานข้อมูลนี้" : "ใช้กับข้อมูลสาธิตในเบราว์เซอร์นี้") + '</p></div></header>' +
     '<form data-form="thresholds">' + fieldset("เกณฑ์แจ้งเตือนตามจำนวนครั้งที่ซ่อมไม่ผ่าน", fields([["watch","เฝ้าระวัง","number",true],["repeated","ซ่อมไม่สำเร็จหลายครั้ง","number",true],["manager","ผู้จัดการตรวจสอบ","number",true],["critical","ติดตามเร่งด่วน","number",true]],state.settings)) + formFooter("บันทึกเกณฑ์") + '</form>' +
     '<section class="detail-section"><h3>สถานะงาน</h3><form data-form="status-label">' + fields([pick("code","สถานะ",state.statuses),["label","ชื่อแสดงผล","text",true]]) + formFooter("บันทึกชื่อสถานะ") + '</form></section>' +
-    '<section class="detail-section"><h3>ช่างผู้รับผิดชอบ</h3><p class="subtitle">' + esc(Object.values(state.engineers).join(" · ")) + '</p><form data-form="engineer">' + fields([["name","ชื่อช่าง","text",true]]) + formFooter("เพิ่มช่าง") + '</form></section>' +
-    '<section class="detail-section"><h3>ลูกค้า</h3>' + masterEditPicker('customer') + '<form data-form="customer">' + fields([["name","ชื่อลูกค้า","text",true]]) + formFooter("เพิ่มลูกค้า") + '</form></section>' +
-    '<section class="detail-section"><h3>ยี่ห้อ รุ่น และเครื่อง</h3>' + masterEditPicker('machine') + '<p class="subtitle">' + esc([...new Set(state.machines.map(m => m.brand + " " + m.model))].join(" · ")) + '</p><form data-form="machine">' +
+    '<section class="detail-section"><h3>ช่างผู้รับผิดชอบ</h3><form data-form="engineer">' + fields([["name","ชื่อช่าง","text",true]]) + formFooter("เพิ่มช่าง") + '</form></section>' +
+    '<section class="detail-section"><h3>ลูกค้า</h3>' + masterEditPicker('customer') + '<form data-form="customer" class="master-add-form">' + fields([["name","ชื่อลูกค้า","text",true]]) + formFooter("เพิ่มลูกค้า") + '</form></section>' +
+    '<section class="detail-section"><h3>ยี่ห้อ รุ่น และเครื่อง</h3>' + masterEditPicker('machine') + '<form data-form="machine">' +
     fields([pick("customer_id","ลูกค้า",state.customers),["brand","ยี่ห้อ","text",true],["model","รุ่น","text",true],["serial_number","Serial Number","text",true]]) + formFooter("เพิ่มเครื่อง") + '</form></section>';
 }
 
@@ -1544,13 +1574,59 @@ function masterEditData(directory,kind,id) {
   const repairs = directory.repairs.filter(row => kind === "customer" ? row.customer_id === id : row.machine_id === id);
   return {record,repairs:repairs.map(row => [row.repair_id,row.updated_at || ""]).sort((a,b) => a[0].localeCompare(b[0]))};
 }
+function keywordChoices(source, query = "") {
+  const choices = source === "customers" ? Object.entries(state.customers) : state.machines.map(machine =>
+    [machine.machine_id,[machine.serial_number,state.customers[machine.customer_id],machine.brand,machine.model].filter(Boolean).join(" · ")]);
+  const terms = keywordTerms(query);
+  return choices.filter(([,label]) => terms.every(term => lookupKey(label).includes(term)))
+    .sort((a,b) => choiceCollator.compare(a[1],b[1]));
+}
+function keywordPicker(id,label,source,value = "",name = "",required = false) {
+  const selected = keywordChoices(source).find(([key]) => key === value);
+  return '<div class="field keyword-picker" data-keyword-source="' + source + '">' +
+    '<label for="' + id + '-search">' + esc(label) + (required ? ' <em aria-label="จำเป็น">*</em>' : '') + '</label>' +
+    '<input type="hidden" id="' + id + '"' + (name ? ' name="' + name + '"' : '') + (required ? ' required' : '') + ' value="' + esc(value) + '">' +
+    '<div class="keyword-search">' + icon("search") + '<input type="search" id="' + id + '-search" class="keyword-input" data-keyword-input="true" role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="' + id + '-results" aria-describedby="' + id + '-status" placeholder="' +
+    (source === "customers" ? 'ค้นหาชื่อลูกค้า…' : 'ค้นหา Serial Number, ลูกค้า, ยี่ห้อ หรือรุ่น…') + '" value="' + esc(selected?.[1] || "") + '">' +
+    '<div class="keyword-results" id="' + id + '-results" role="listbox" aria-label="ผลการค้นหา ' + esc(label) + '" hidden></div></div>' +
+    '<small class="keyword-status" id="' + id + '-status" role="status">' + (selected ? 'เลือกรายการแล้ว' : 'พิมพ์คีย์เวิร์ด แล้วเลือกจากผลการค้นหา') + '</small></div>';
+}
+function updateKeywordPicker(input, clearSelection = true) {
+  const picker = input.closest(".keyword-picker");
+  const selected = picker.querySelector('input[type="hidden"]');
+  if (clearSelection) selected.value = "";
+  const matches = keywordChoices(picker.dataset.keywordSource,input.value);
+  const list = picker.querySelector(".keyword-results");
+  list.innerHTML = matches.slice(0,20).map(([id,label],index) =>
+    '<button type="button" role="option" aria-selected="false" tabindex="-1" id="' + list.id + '-' + index + '" data-keyword-option="' + esc(id) + '">' + esc(label) + '</button>').join("") || '<p class="empty">ไม่พบรายการที่ตรงกับคีย์เวิร์ด</p>';
+  list.hidden = false;
+  input.setAttribute("aria-expanded","true");
+  input.removeAttribute("aria-activedescendant");
+  picker.dataset.activeIndex = "-1";
+  picker.querySelector(".keyword-status").textContent = matches.length > 20 ? 'พบ ' + matches.length + ' รายการ · แสดง 20 รายการแรก เพิ่มคีย์เวิร์ดเพื่อค้นหาให้แคบลง' : 'พบ ' + matches.length + ' รายการ';
+}
+function closeKeywordPicker(picker) {
+  picker.querySelector(".keyword-results").hidden = true;
+  const input = picker.querySelector(".keyword-input");
+  input.setAttribute("aria-expanded","false");
+  input.removeAttribute("aria-activedescendant");
+}
+function selectKeywordOption(button) {
+  const picker = button.closest(".keyword-picker");
+  picker.querySelector('input[type="hidden"]').value = button.dataset.keywordOption;
+  const input = picker.querySelector(".keyword-input");
+  input.value = button.textContent;
+  picker.querySelector(".keyword-status").textContent = 'เลือกรายการแล้ว';
+  closeKeywordPicker(picker);
+  input.focus();
+}
 function masterEditPicker(kind) {
-  const choices = kind === "customer" ? state.customers : Object.fromEntries(state.machines.map(machine =>
-    [machine.machine_id,[machine.serial_number,state.customers[machine.customer_id],machine.brand,machine.model].filter(Boolean).join(" · ")]));
-  return '<div class="toolbar"><label class="field grow"><span>เลือกรายการที่ต้องการแก้ไข</span><select id="master-' + kind + '">' +
-    options(choices,"","เลือกรายการ") + '</select></label><button type="button" class="button" data-edit-master="' + kind + '">แก้ไข' +
+  return '<div class="toolbar master-edit-picker">' + keywordPicker("master-" + kind,
+    kind === "customer" ? "ค้นหาลูกค้าที่ต้องการแก้ไข" : "ค้นหาเครื่องที่ต้องการแก้ไข",kind === "customer" ? "customers" : "machines") +
+    '<button type="button" class="button" data-edit-master="' + kind + '">แก้ไข' +
     (kind === "customer" ? 'ลูกค้า' : 'เครื่อง / Serial Number') + '</button></div>';
 }
+
 function openMasterEdit(kind,id) {
   if (!["customer","machine"].includes(kind)) return;
   const snapshot = masterEditData(state,kind,id);
@@ -2423,6 +2499,7 @@ document.addEventListener("click", event => {
   const target = event.target.closest("button, a, [data-open]");
   if (!target) return;
   const action = target.dataset;
+  if (action.keywordOption) return selectKeywordOption(target);
   if (action.action === "reload-live-data") return loadLiveDatabase();
   if (action.exportView) {
     const report = getReport(action.exportView,action.key);
@@ -2543,6 +2620,7 @@ document.addEventListener("change", event => {
   }
 });
 document.addEventListener("input", event => {
+  if (event.target.dataset.keywordInput === "true") updateKeywordPicker(event.target);
   if (event.target.dataset.filter === "query") {
     filters.query = event.target.value;
     tablePage = 1;
@@ -2711,6 +2789,34 @@ function saveMasterEdit(form,values) {
   if (!before.repairs.length) (next.masterHistory ||= []).push(R.history(eventType,reason,JSON.stringify(oldValue),JSON.stringify(newValue)));
   commit(form,next,"บันทึกการแก้ไขข้อมูลหลักแล้ว");
 }
+
+// Search pickers keep record IDs separate from the text the user types.
+document.addEventListener("keydown", event => {
+  const input = event.target;
+  if (input.dataset.keywordInput !== "true" || event.isComposing) return;
+  const picker = input.closest(".keyword-picker");
+  const list = picker.querySelector(".keyword-results");
+  if (event.key === "Escape") { closeKeywordPicker(picker); event.preventDefault(); return; }
+  if (!["ArrowDown","ArrowUp","Enter"].includes(event.key)) return;
+  if (list.hidden) {
+    if (event.key === "Enter") return;
+    updateKeywordPicker(input,false);
+  }
+  const buttons = [...list.querySelectorAll("button")];
+  if (!buttons.length) { if (event.key === "Enter") event.preventDefault(); return; }
+  event.preventDefault();
+  let index = Number(picker.dataset.activeIndex ?? -1);
+  if (event.key === "Enter") return selectKeywordOption(buttons[Math.max(0,index)]);
+  index = event.key === "ArrowDown" ? (index + 1) % buttons.length : (index <= 0 ? buttons.length - 1 : index - 1);
+  picker.dataset.activeIndex = String(index);
+  buttons.forEach((button,i) => button.setAttribute("aria-selected",String(i === index)));
+  input.setAttribute("aria-activedescendant",buttons[index].id);
+  buttons[index].scrollIntoView({block:"nearest"});
+});
+document.addEventListener("focusout", event => {
+  const picker = event.target.closest(".keyword-picker");
+  if (picker && !picker.contains(event.relatedTarget)) closeKeywordPicker(picker);
+});
 
 </script>
 </body>
