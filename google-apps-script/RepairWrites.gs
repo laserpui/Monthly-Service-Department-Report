@@ -31,6 +31,8 @@ function saveRepairDatabase(request) {
       else if (op.endsWith('-delete')) deleteRepairData_(ctx,op,row,values,request);
       else if (op === 'reopen') reopenRepairRecord_(ctx,values,row);
       else saveRepairActivity_(ctx,op,row,values,request);
+    } else if (['customer-merge','customer-retire','machine-transfer','machine-retire','customer-restore','machine-restore'].includes(op)) {
+      saveRepairMasterOperation_(ctx,op,values);
     } else if (['customer-edit','machine-edit'].includes(op)) {
       saveRepairMasterEdit_(ctx,op,values);
     } else {
@@ -109,11 +111,12 @@ function repairEngineer_(db,values,key,required = false) {
   return id;
 }
 
+const repairMasterActive_ = row => Boolean(row) && !/^(false|no|0)$/i.test(String(row.active));
 const repairKey_ = value => String(value ?? '').trim().normalize('NFC').toLowerCase();
 const repairId_ = prefix => prefix + '-' + Utilities.getUuid();
 
 function findRepairCustomer_(db,name,machine,row) {
-  const matches = db.Customers.rows.filter(item => repairKey_(item.customer_name) === repairKey_(name));
+  const matches = db.Customers.rows.filter(item => repairKey_(item.customer_name) === repairKey_(name) && (repairMasterActive_(item) || item.customer_id === row?.customer_id));
   return matches.find(item => item.customer_id === machine?.customer_id) ||
     matches.find(item => item.customer_id === row?.customer_id) || matches[0];
 }
@@ -137,7 +140,7 @@ function saveRepairRecord_(ctx,values,row) {
   const existingMachine = serial ? db.Machines.rows.find(item => repairKey_(item.serial_number) === repairKey_(serial)) : null;
   const customer = findRepairCustomer_(db,customerName,existingMachine,row);
   const customerId = customer?.customer_id || repairId_('CUS');
-  repairCheck_(!existingMachine || existingMachine.customer_id === customerId,'Serial Number นี้อยู่ในข้อมูลของลูกค้ารายอื่น');
+  repairCheck_(!existingMachine || (repairMasterActive_(existingMachine) && existingMachine.customer_id === customerId) || (row && row.machine_id === existingMachine.machine_id && row.customer_id === customerId),'Serial Number นี้อยู่ในข้อมูลของลูกค้ารายอื่น');
   if (!customer) repairAppend_(writes,db.Customers,{customer_id:customerId,customer_name:customerName,active:true});
   const machineId = serial ? existingMachine?.machine_id || repairId_('MCH') : '';
   const serial_number = existingMachine?.serial_number || serial;
@@ -326,7 +329,7 @@ function saveRepairSettings_(ctx,op,values) {
   } else if (op === 'machine') {
     const customer = repairText_(values,'customer_id',true);
     const serial = repairText_(values,'serial_number',true);
-    repairCheck_(db.Customers.rows.some(item=>item.customer_id===customer),'ไม่พบลูกค้าที่เลือก');
+    repairCheck_(db.Customers.rows.some(item=>item.customer_id===customer && repairMasterActive_(item)),'ไม่พบลูกค้าที่เลือก');
     repairCheck_(!db.Machines.rows.some(item=>repairKey_(item.serial_number)===repairKey_(serial)),'Serial Number นี้มีอยู่แล้ว');
     repairAppend_(writes,db.Machines,{
       machine_id:repairId_('MCH'),customer_id:customer,serial_number:serial,
@@ -395,7 +398,7 @@ function saveRepairMasterEdit_(ctx,op,values) {
   let changes;
   if (kind === 'customer') {
     const name = repairText_(values,'customer_name',true);
-    repairCheck_(!db.Customers.rows.some(item => item.customer_id !== id && repairKey_(item.customer_name) === repairKey_(name)),'ชื่อลูกค้านี้มีอยู่แล้ว');
+    repairCheck_(!db.Customers.rows.some(item => item.customer_id !== id && repairKey_(item.customer_name) === repairKey_(name) && repairMasterActive_(item)),'ชื่อลูกค้านี้มีอยู่แล้ว');
     changes = {customer_name:name};
     repairUpdate_(writes,db.Customers,db.Customers.rows.find(item => item.customer_id === id),changes);
   } else {
@@ -412,8 +415,64 @@ function saveRepairMasterEdit_(ctx,op,values) {
   for (const [repairId] of before.repairs) {
     const row = db.Repair_Master.rows.find(item => item.repair_id === repairId);
     const updatedAt = new Date(Math.max(Date.parse(ctx.now),(Date.parse(row.updated_at) || 0) + 1)).toISOString();
-    repairUpdate_(writes,db.Repair_Master,row,{...(kind === 'machine' ? changes : {}),updated_at:updatedAt,updated_by:email});
+    const identity = kind === 'machine' ? {...changes} : {};
+    if (kind === 'machine' && changes.customer_id === before.record.customer_id) delete identity.customer_id;
+    repairUpdate_(writes,db.Repair_Master,row,{...identity,updated_at:updatedAt,updated_by:email});
     repairHistory_(ctx,repairId,eventType,reason,JSON.stringify(oldValue),JSON.stringify(newValue));
   }
   if (!before.repairs.length) repairHistory_(ctx,'',eventType,reason,JSON.stringify(oldValue),JSON.stringify(newValue));
+}
+
+function repairMasterManagementSnapshot_(db,kind,id) {
+  const before = repairMasterSnapshot_(db,kind,id);
+  return {...before,
+    active:repairMasterActive_((kind === 'customer' ? db.Customers.rows : db.Machines.rows).find(row => row[kind === 'customer' ? 'customer_id' : 'machine_id'] === id)),
+    machines:db.Machines.rows.filter(row => kind === 'customer' ? row.customer_id === id : row.machine_id === id)
+      .map(row => [row.machine_id,row.customer_id,row.brand || '',row.model || '',row.serial_number || '',repairMasterActive_(row)]).sort((a,b) => a[0].localeCompare(b[0])),
+    customers:db.Customers.rows.map(row => [row.customer_id,row.customer_name,repairMasterActive_(row)]).sort((a,b) => a[0].localeCompare(b[0]))};
+}
+function saveRepairMasterOperation_(ctx,operation,values) {
+  const {db,writes,email} = ctx, kind = operation.split('-')[0];
+  const id = repairText_(values,'record_id',true), before = repairMasterManagementSnapshot_(db,kind,id);
+  repairCheck_(before.record,'ไม่พบข้อมูลหลัก');
+  repairCheck_(typeof values.expected_snapshot === 'string' && JSON.stringify(before) === values.expected_snapshot,'ข้อมูลนี้มีการเปลี่ยนแปลง กรุณาโหลดข้อมูลใหม่และเปิดหน้าต่างอีกครั้ง');
+  const reason = repairText_(values,'edit_reason',true), name = kind === 'customer' ? before.record.customer_name : before.record.serial_number;
+  repairCheck_(repairText_(values,'confirm_name',true) === name,'ชื่อหรือ Serial Number ที่ยืนยันไม่ตรงกับรายการ');
+  const restore = operation.endsWith('-restore'), retire = operation.endsWith('-retire');
+  repairCheck_(restore ? !before.active : before.active,restore ? 'รายการนี้เปิดใช้งานอยู่แล้ว' : 'รายการนี้ปิดใช้งานแล้ว');
+  const machine = db.Machines.rows.find(row => row.machine_id === id), customer = db.Customers.rows.find(row => row.customer_id === id);
+  const target = repairText_(values,'target_customer_id'), targetCustomer = db.Customers.rows.find(row => row.customer_id === target);
+  if (['customer-merge','machine-transfer'].includes(operation)) {
+    repairCheck_(repairMasterActive_(targetCustomer),'กรุณาเลือกลูกค้าปลายทางที่เปิดใช้งาน');
+    repairCheck_(target !== (kind === 'customer' ? id : machine.customer_id),'กรุณาเลือกลูกค้ารายอื่น');
+  }
+  const titles = {'customer-merge':'รวมลูกค้าชื่อซ้ำ','customer-retire':'ลบลูกค้าจากรายการ','machine-transfer':'โอนเจ้าของเครื่อง','machine-retire':'ลบเครื่องจากรายการ','customer-restore':'เปิดใช้งานลูกค้าอีกครั้ง','machine-restore':'เปิดใช้งานเครื่องอีกครั้ง'};
+  const oldValue = {record_id:id,...before.record,active:before.active};
+  let changes = {};
+  if (operation === 'customer-merge') {
+    changes = {target_customer_id:target,target_customer_name:targetCustomer.customer_name,active:false,machine_ids:before.machines.map(row => row[0])};
+    db.Machines.rows.filter(row => row.customer_id === id).forEach(row => repairUpdate_(writes,db.Machines,row,{customer_id:target}));
+    db.Repair_Master.rows.filter(row => row.customer_id === id).forEach(row => {
+      const updatedAt = new Date(Math.max(Date.parse(ctx.now),(Date.parse(row.updated_at) || 0) + 1)).toISOString();
+      repairUpdate_(writes,db.Repair_Master,row,{customer_id:target,updated_at:updatedAt,updated_by:email});
+      repairHistory_(ctx,row.repair_id,titles[operation],reason,JSON.stringify(oldValue),JSON.stringify(changes));
+    });
+    repairUpdate_(writes,db.Customers,customer,{active:false});
+  } else if (operation === 'machine-transfer') {
+    const day = repairDay_(values,'transferred_at',true), today = Utilities.formatDate(new Date(),'Asia/Bangkok','yyyy-MM-dd');
+    repairCheck_(day <= today,'วันที่โอนต้องไม่เกินวันนี้');
+    changes = {customer_id:target,customer_name:targetCustomer.customer_name,transferred_at:day,serial_number:machine.serial_number};
+    oldValue.customer_name = db.Customers.rows.find(row => row.customer_id === machine.customer_id)?.customer_name || '';
+    repairUpdate_(writes,db.Machines,machine,{customer_id:target});
+  } else if (retire) {
+    repairCheck_(!before.repairs.length && (kind !== 'customer' || !before.machines.length),'รายการนี้มีงานซ่อมหรือเครื่องอ้างอิงอยู่ กรุณารวมลูกค้าหรือโอนเจ้าของเครื่องแทน');
+    changes = {active:false};
+    repairUpdate_(writes,kind === 'customer' ? db.Customers : db.Machines,kind === 'customer' ? customer : machine,changes);
+  } else if (restore) {
+    if (kind === 'customer') repairCheck_(!db.Customers.rows.some(row => row.customer_id !== id && repairMasterActive_(row) && repairKey_(row.customer_name) === repairKey_(name)),'ชื่อนี้มีรายการที่เปิดใช้งานอยู่แล้ว');
+    else repairCheck_(repairMasterActive_(db.Customers.rows.find(row => row.customer_id === machine.customer_id)),'กรุณาเปิดใช้งานลูกค้าเจ้าของเครื่องก่อน');
+    changes = {active:true};
+    repairUpdate_(writes,kind === 'customer' ? db.Customers : db.Machines,kind === 'customer' ? customer : machine,changes);
+  }
+  repairHistory_(ctx,'',titles[operation],reason,JSON.stringify(oldValue),JSON.stringify(changes));
 }

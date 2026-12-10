@@ -6,6 +6,8 @@ const adminFilters = {
   manage:{query:"",status:"",from:"",to:""},
   update:{query:"",scope:""}
 };
+const masterEnabled = value => !/^(false|no|0)$/i.test(String(value));
+const activeCustomer = (directory,id) => Object.hasOwn(directory.customers,id) && !(directory.inactiveCustomers || []).includes(id);
 const lookupKey = value => String(value ?? "").trim().normalize("NFC").toLowerCase();
 const isOtherBrand = brand => lookupKey(brand).replace(/\s+/g,"") === "อื่นๆ";
 const findMachineBySerial = (directory, serial) => directory.machines.find(machine => lookupKey(machine.serial_number) === lookupKey(serial));
@@ -295,7 +297,7 @@ function settingsForm() {
     '<section class="detail-section"><h3>ช่างผู้รับผิดชอบ</h3><form data-form="engineer">' + fields([["name","ชื่อช่าง","text",true]]) + formFooter("เพิ่มช่าง") + '</form></section>' +
     '<section class="detail-section"><h3>ลูกค้า</h3>' + masterEditPicker('customer') + '<form data-form="customer" class="master-add-form">' + fields([["name","ชื่อลูกค้า","text",true]]) + formFooter("เพิ่มลูกค้า") + '</form></section>' +
     '<section class="detail-section"><h3>ยี่ห้อ รุ่น และเครื่อง</h3>' + masterEditPicker('machine') + '<form data-form="machine">' +
-    fields([pick("customer_id","ลูกค้า",state.customers),["brand","ยี่ห้อ","text",true],["model","รุ่น","text",true],["serial_number","Serial Number","text",true]]) + formFooter("เพิ่มเครื่อง") + '</form></section>';
+    fields([pick("customer_id","ลูกค้า",state.customers),["brand","ยี่ห้อ","text",true],["model","รุ่น","text",true],["serial_number","Serial Number","text",true]]) + formFooter("เพิ่มเครื่อง") + '</form></section>' + inactiveMasterList();
 }
 
 function activityDefinitions(current) {
@@ -335,15 +337,15 @@ function masterEditData(directory,kind,id) {
   return {record,repairs:repairs.map(row => [row.repair_id,row.updated_at || ""]).sort((a,b) => a[0].localeCompare(b[0]))};
 }
 function keywordChoices(source, query = "") {
-  const choices = source === "customers" ? Object.entries(state.customers) : state.machines.map(machine =>
+  const choices = source === "customers" ? Object.entries(state.customers).filter(([id]) => activeCustomer(state,id)) : state.machines.filter(machine => masterEnabled(machine.active)).map(machine =>
     [machine.machine_id,[machine.serial_number,state.customers[machine.customer_id],machine.brand,machine.model].filter(Boolean).join(" · ")]);
   const terms = keywordTerms(query);
   return choices.filter(([,label]) => terms.every(term => lookupKey(label).includes(term)))
     .sort((a,b) => choiceCollator.compare(a[1],b[1]));
 }
-function keywordPicker(id,label,source,value = "",name = "",required = false) {
+function keywordPicker(id,label,source,value = "",name = "",required = false,excludeId = "") {
   const selected = keywordChoices(source).find(([key]) => key === value);
-  return '<div class="field keyword-picker" data-keyword-source="' + source + '">' +
+  return '<div class="field keyword-picker" data-keyword-source="' + source + '" data-exclude-id="' + esc(excludeId) + '">' +
     '<label for="' + id + '-search">' + esc(label) + (required ? ' <em aria-label="จำเป็น">*</em>' : '') + '</label>' +
     '<input type="hidden" id="' + id + '"' + (name ? ' name="' + name + '"' : '') + (required ? ' required' : '') + ' value="' + esc(value) + '">' +
     '<div class="keyword-search">' + icon("search") + '<input type="search" id="' + id + '-search" class="keyword-input" data-keyword-input="true" role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="' + id + '-results" aria-describedby="' + id + '-status" placeholder="' +
@@ -355,7 +357,7 @@ function updateKeywordPicker(input, clearSelection = true) {
   const picker = input.closest(".keyword-picker");
   const selected = picker.querySelector('input[type="hidden"]');
   if (clearSelection) selected.value = "";
-  const matches = keywordChoices(picker.dataset.keywordSource,input.value);
+  const matches = keywordChoices(picker.dataset.keywordSource,input.value).filter(([id]) => id !== picker.dataset.excludeId);
   const list = picker.querySelector(".keyword-results");
   list.innerHTML = matches.slice(0,20).map(([id,label],index) =>
     '<button type="button" role="option" aria-selected="false" tabindex="-1" id="' + list.id + '-' + index + '" data-keyword-option="' + esc(id) + '">' + esc(label) + '</button>').join("") || '<p class="empty">ไม่พบรายการที่ตรงกับคีย์เวิร์ด</p>';
@@ -384,9 +386,47 @@ function masterEditPicker(kind) {
   return '<div class="toolbar master-edit-picker">' + keywordPicker("master-" + kind,
     kind === "customer" ? "ค้นหาลูกค้าที่ต้องการแก้ไข" : "ค้นหาเครื่องที่ต้องการแก้ไข",kind === "customer" ? "customers" : "machines") +
     '<button type="button" class="button" data-edit-master="' + kind + '">แก้ไข' +
-    (kind === "customer" ? 'ลูกค้า' : 'เครื่อง / Serial Number') + '</button></div>';
+    (kind === "customer" ? 'ลูกค้า' : 'เครื่อง / Serial Number') + '</button>' +
+    '<button type="button" class="button" data-master-operation="' + (kind === "customer" ? 'customer-merge' : 'machine-transfer') + '">' + (kind === "customer" ? 'รวมลูกค้าชื่อซ้ำ' : 'โอนเจ้าของเครื่อง') + '</button>' +
+    '<button type="button" class="button danger" data-master-operation="' + kind + '-retire">ลบรายการ</button></div>';
 }
 
+function masterManagementSnapshot(directory,kind,id) {
+  const before = masterEditData(directory,kind,id);
+  return {...before,
+    active:kind === "customer" ? activeCustomer(directory,id) : masterEnabled(directory.machines.find(row => row.machine_id === id)?.active),
+    machines:directory.machines.filter(row => kind === "customer" ? row.customer_id === id : row.machine_id === id)
+      .map(row => [row.machine_id,row.customer_id,row.brand || "",row.model || "",row.serial_number || "",masterEnabled(row.active)]).sort((a,b) => a[0].localeCompare(b[0])),
+    customers:Object.entries(directory.customers).map(([key,name]) => [key,name,activeCustomer(directory,key)]).sort((a,b) => a[0].localeCompare(b[0]))};
+}
+const masterOperationTitles = {"customer-merge":"รวมลูกค้าชื่อซ้ำ","customer-retire":"ลบลูกค้าจากรายการ","machine-transfer":"โอนเจ้าของเครื่อง","machine-retire":"ลบเครื่องจากรายการ","customer-restore":"เปิดใช้งานลูกค้าอีกครั้ง","machine-restore":"เปิดใช้งานเครื่องอีกครั้ง"};
+function inactiveMasterList() {
+  const rows = [...(state.inactiveCustomers || []).map(id => ["customer",id,state.customers[id]]),
+    ...state.machines.filter(row => !masterEnabled(row.active)).map(row => ["machine",row.machine_id,row.serial_number + " · " + row.brand + " " + row.model])];
+  return !rows.length ? "" : '<details class="detail-section inactive-masters"><summary>รายการที่ปิดใช้งาน (' + rows.length + ')</summary>' + rows.map(([kind,id,label]) =>
+    '<div class="record detail-heading"><span>' + esc(label) + '</span><button type="button" class="button compact" data-master-operation="' + kind + '-restore" data-key="' + esc(id) + '">เปิดใช้งานอีกครั้ง</button></div>').join("") + '</details>';
+}
+function openMasterOperation(operation,id) {
+  const kind = operation.split("-")[0];
+  const snapshot = masterManagementSnapshot(state,kind,id);
+  if (!id || !snapshot.record || (kind === "customer" && snapshot.record.customer_name === undefined)) return notify("กรุณาเลือกรายการก่อน");
+  const name = kind === "customer" ? snapshot.record.customer_name : snapshot.record.serial_number;
+  const linked = snapshot.repairs.length || (kind === "customer" && snapshot.machines.length);
+  if (operation.endsWith("-retire") && linked) return openDialog("ข้อมูลนี้มีการอ้างอิง",masterOperationTitles[operation],
+    '<p class="subtitle">' + esc(name) + ' มีงานซ่อม ' + snapshot.repairs.length + ' งาน' + (kind === "customer" ? ' และเครื่อง ' + snapshot.machines.length + ' เครื่อง' : '') + ' จึงลบรายการนี้ไม่ได้ เพื่อรักษาประวัติเดิม</p>' +
+    (kind === "customer" ? '<div class="actions"><button type="button" class="button primary" data-master-operation="customer-merge" data-key="' + esc(id) + '">รวมกับลูกค้าที่ถูกต้อง</button></div>' : '<p class="subtitle">หากกรอก Serial Number ผิด ให้ใช้แก้ไขทะเบียนเครื่อง หากขายเครื่องให้ลูกค้ารายอื่น ให้ใช้โอนเจ้าของเครื่อง</p>'));
+  const merge = operation === "customer-merge", transfer = operation === "machine-transfer";
+  const copy = merge ? "งานซ่อมและเครื่องทั้งหมดของชื่อนี้จะย้ายไปอยู่กับลูกค้าที่เลือก ชื่อเดิมจะถูกปิดใช้งาน พร้อมเก็บประวัติการรวม" : transfer ? "เปลี่ยนเจ้าของในทะเบียนเครื่องทันที งานซ่อมเดิมทุกงานยังเป็นของลูกค้าเดิม งานที่เปิดใหม่จะใช้เจ้าของใหม่ โดยคง Machine ID และ Serial Number เดิม" : operation.endsWith("-restore") ? "รายการนี้จะกลับมาให้เลือกใช้งานอีกครั้ง" : "นำรายการที่ไม่เคยใช้งานออกจากรายการเลือก โดยยังเก็บข้อมูลและประวัติไว้ และเปิดใช้งานใหม่ได้";
+  const destination = merge || transfer ? keywordPicker("operation-target",merge ? "รวมเข้ากับลูกค้าที่ถูกต้อง" : "เจ้าของเครื่องใหม่","customers","","target_customer_id",true,merge ? id : snapshot.record.customer_id) : "";
+  const when = transfer ? fields([["transferred_at","วันที่โอนเครื่อง","date",true]],{transferred_at:R.today}) : "";
+  const events = (state.masterHistory || []).filter(event => { try { return JSON.parse(event.old_value || "{}").record_id === id; } catch { return false; } });
+  openDialog("จัดการข้อมูลหลัก",masterOperationTitles[operation],
+    '<div class="record"><strong>' + esc(name) + '</strong><p>' + (transfer ? 'เจ้าของปัจจุบัน: ' + esc(state.customers[snapshot.record.customer_id]) + ' · ' : '') + snapshot.repairs.length + ' งานซ่อม' + (kind === "customer" ? ' · ' + snapshot.machines.length + ' เครื่อง' : '') + '</p></div>' +
+    '<p class="subtitle">' + copy + '</p><form data-form="master-operation" data-operation="' + operation + '" data-key="' + esc(id) + '" data-snapshot="' + esc(JSON.stringify(snapshot)) + '">' + destination + when +
+    fields([["edit_reason","เหตุผล","textarea",true],["confirm_name","พิมพ์ชื่อหรือ Serial Number ด้านบนเพื่อยืนยัน","text",true]]) +
+    '<div class="actions"><button type="button" class="button" data-action="cancel-master-edit">ยกเลิก</button></div>' + formFooter("ยืนยัน" + masterOperationTitles[operation]) + '</form>' +
+    (events.length ? records("ประวัติการจัดการข้อมูล",events,event => record(event.event_type + " · " + timestamp(event.occurred_at),event.note)) : ""));
+}
 function openMasterEdit(kind,id) {
   if (!["customer","machine"].includes(kind)) return;
   const snapshot = masterEditData(state,kind,id);
@@ -395,7 +435,7 @@ function openMasterEdit(kind,id) {
     [pick("customer_id","ลูกค้าเจ้าของเครื่อง",state.customers),["brand","ยี่ห้อ","text",true],["model","รุ่น","text",true],["serial_number","Serial Number","text",true]];
   openDialog("แก้ไขข้อมูลหลัก",kind === "customer" ? "แก้ไขลูกค้า" : "แก้ไขเครื่อง / Serial Number",
     '<p class="subtitle">การแก้ไขนี้จะปรับข้อมูลในงานซ่อมที่เชื่อมโยงทั้งหมด ' + snapshot.repairs.length +
-    ' งาน รวมงานที่ปิดแล้ว และเก็บค่าเดิมพร้อมเหตุผลไว้ในประวัติ' + (kind === "machine" ? ' หากเปลี่ยนเจ้าของเครื่อง งานเดิมของเครื่องนี้จะเปลี่ยนลูกค้าตามด้วย' : '') + '</p>' +
+    ' งาน รวมงานที่ปิดแล้ว และเก็บค่าเดิมพร้อมเหตุผลไว้ในประวัติ' + (kind === "machine" ? ' การเปลี่ยนเจ้าของในหน้าต่างนี้ใช้แก้เจ้าของที่บันทึกผิดย้อนหลัง หากขายเครื่องให้รายอื่น ให้ยกเลิกแล้วใช้ปุ่มโอนเจ้าของเครื่อง' : '') + '</p>' +
     '<form data-form="' + kind + '-edit" data-key="' + esc(id) + '" data-snapshot="' + esc(JSON.stringify(snapshot)) + '">' +
     fields([...spec,["edit_reason","เหตุผลการแก้ไข","textarea",true]],snapshot.record) +
     '<div class="actions"><button type="button" class="button" data-action="cancel-master-edit">ยกเลิก</button></div>' + formFooter("ยืนยันบันทึกการแก้ไข") + '</form>');

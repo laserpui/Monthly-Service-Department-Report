@@ -1504,3 +1504,101 @@ test("master keyword search matches combined fields and clears stale record IDs 
   assert.equal(run('selectedMaster.value'),"");
   assert.match(run('lookupList.innerHTML'),/ไม่พบรายการ/);
 });
+
+test("Sheet merges duplicate customers without losing closed jobs, machines or child records", () => {
+  const {context,save,batches}=openSheetBackend();
+  const base={srn:"MERGE-A",reported_at:"2026-11-18",customer_name:"สยามเลเซอร์ (สยาม)",serial_number:"MERGE-SN",brand:"Fotona",model:"SP Dynamis",initial_service_type:"IN_HOUSE",current_location_type:"IN_HOUSE",issue_description:"test",priority:"MEDIUM",status:"PENDING_INSPECTION"};
+  let state=save("create",base), job=state.repairs[0], source=job.customer_id;
+  state=save("quote",{quotation_number:"KEEP-Q",quoted_amount_thb:"100"},{repairId:job.repair_id,updatedAt:job.updated_at});
+  job=state.repairs[0];
+  state=save("close",{repair_completed_at:"2026-11-19",test_result:"PASS",final_outcome:"ok",close_note:"done"},{repairId:job.repair_id,updatedAt:job.updated_at});
+  state=save("customer",{name:"สยามเลเซอร์ (สยามสแควร์ ซ.2)"});
+  const target=Object.keys(state.customers).find(id=>id!==source);
+  const snap=()=>JSON.stringify(context.repairMasterManagementSnapshot_(context.readRepairDatabase_(),"customer",source));
+  const merge={record_id:source,target_customer_id:target,confirm_name:base.customer_name,edit_reason:"รวมชื่อที่กรอกผิด",expected_snapshot:snap()};
+  assert.throws(()=>save("customer-retire",merge),/อ้างอิง/);
+  assert.throws(()=>save("customer-merge",{...merge,target_customer_id:source}),/รายอื่น/);
+  assert.throws(()=>save("customer-merge",{...merge,confirm_name:"wrong"}),/ยืนยัน/);
+  const n=batches();state=save("customer-merge",merge,{requestId:"merge-retry-001"});
+  assert.equal(batches(),n+1);
+  assert.equal(state.repairs[0].repair_id,job.repair_id);
+  assert.equal(state.repairs[0].status,"CLOSED");
+  assert.equal(state.repairs[0].customer_id,target);
+  assert.equal(state.repairs[0].quotes[0].quotation_number,"KEEP-Q");
+  assert.equal(state.machines[0].customer_id,target);
+  assert.ok(state.inactiveCustomers.includes(source));
+  assert.equal(state.masterHistory.at(-1).event_type,"รวมลูกค้าชื่อซ้ำ");
+  state=save("customer-merge",merge,{requestId:"merge-retry-001"});
+  assert.equal(batches(),n+1);
+  assert.throws(()=>save("customer-merge",merge),/เปลี่ยนแปลง/);
+  const ui=openDemo();ui.run('state='+JSON.stringify(state));
+  assert.equal(ui.run('keywordChoices("customers").some(([id])=>id==='+JSON.stringify(source)+')'),false);
+});
+
+test("Sheet transfer preserves historical owners, supports old-job edits and new-owner work on the same serial", () => {
+  const {context,save}=openSheetBackend();
+  const base={srn:"OWNER-OLD",reported_at:"2026-11-18",customer_name:"Old owner",serial_number:"SAME-SERIAL",brand:"Fotona",model:"SP Dynamis",initial_service_type:"IN_HOUSE",current_location_type:"IN_HOUSE",issue_description:"test",priority:"MEDIUM",status:"PENDING_INSPECTION"};
+  let state=save("create",base), old=state.repairs[0], mid=old.machine_id;
+  state=save("customer",{name:"New owner"});const target=Object.keys(state.customers).find(id=>state.customers[id]==="New owner");
+  const snap=()=>JSON.stringify(context.repairMasterManagementSnapshot_(context.readRepairDatabase_(),"machine",mid));
+  const transfer={record_id:mid,target_customer_id:target,transferred_at:"2026-11-19",edit_reason:"ลูกค้าขายเครื่อง",confirm_name:base.serial_number,expected_snapshot:snap()};
+  assert.throws(()=>save("machine-transfer",{...transfer,transferred_at:"2027-01-01"}),/วันนี้/);
+  state=save("machine-transfer",transfer);
+  assert.equal(state.machines[0].customer_id,target);
+  assert.equal(state.repairs[0].customer_id,old.customer_id);
+  assert.equal(state.repairs[0].updated_at,old.updated_at);
+  assert.equal(state.masterHistory.at(-1).event_type,"โอนเจ้าของเครื่อง");
+  state=save("edit",{...base,issue_description:"historical edit",edit_reason:"แก้อาการ"},{repairId:old.repair_id,updatedAt:old.updated_at});
+  assert.equal(state.repairs[0].customer_id,old.customer_id);
+  assert.equal(state.machines[0].customer_id,target);
+  assert.throws(()=>save("create",{...base,srn:"WRONG-OWNER"}),/รายอื่น/);
+  state=save("create",{...base,srn:"OWNER-NEW",customer_name:"New owner"});
+  assert.equal(state.repairs[1].machine_id,mid);
+  assert.equal(state.repairs[1].customer_id,target);
+  assert.equal(state.machines.length,1);
+  state=save("machine-edit",{record_id:mid,customer_id:target,brand:"Fotona",model:"SP Dynamis",serial_number:"CORRECTED-SERIAL",edit_reason:"เลขผิด",expected_snapshot:JSON.stringify(context.repairMasterSnapshot_(context.readRepairDatabase_(),"machine",mid))});
+  assert.equal(state.repairs[0].customer_id,old.customer_id);
+  assert.equal(state.repairs[1].customer_id,target);
+  assert.ok(state.repairs.every(row=>row.serial_number==="CORRECTED-SERIAL"));
+});
+
+test("Sheet master lifecycle checks concurrent machine links and allows retiring/restoring only unused records", () => {
+  const {context,save}=openSheetBackend();let state=save("customer",{name:"Unused"});
+  const cid=Object.keys(state.customers)[0];
+  const snap=(kind,id)=>JSON.stringify(context.repairMasterManagementSnapshot_(context.readRepairDatabase_(),kind,id));
+  const values={record_id:cid,confirm_name:"Unused",edit_reason:"unused",expected_snapshot:snap("customer",cid)};
+  state=save("customer-retire",values);assert.ok(state.inactiveCustomers.includes(cid));
+  assert.throws(()=>save("machine",{customer_id:cid,brand:"Fotona",model:"SP Dynamis",serial_number:"SN-UNUSED"}),/ไม่พบลูกค้า/);
+  state=save("customer-restore",{...values,expected_snapshot:snap("customer",cid)});assert.equal(state.inactiveCustomers.length,0);
+  const captured=snap("customer",cid);
+  state=save("machine",{customer_id:cid,brand:"Fotona",model:"SP Dynamis",serial_number:"SN-UNUSED"});
+  assert.throws(()=>save("customer-retire",{...values,expected_snapshot:captured}),/เปลี่ยนแปลง/);
+  assert.throws(()=>save("customer-retire",{...values,expected_snapshot:snap("customer",cid)}),/อ้างอิง/);
+  const mid=state.machines[0].machine_id, machineValues={record_id:mid,confirm_name:"SN-UNUSED",edit_reason:"wrong entry",expected_snapshot:snap("machine",mid)};
+  state=save("machine-retire",machineValues);assert.equal(state.machines[0].active,false);
+  state=save("machine-restore",{...machineValues,expected_snapshot:snap("machine",mid)});assert.equal(state.machines[0].active,true);
+  const ui=openDemo();ui.run('state='+JSON.stringify(state));
+  assert.equal(ui.run('JSON.stringify(masterManagementSnapshot(state,"machine",'+JSON.stringify(mid)+'))'),snap("machine",mid));
+  assert.equal(ui.run('JSON.stringify(masterManagementSnapshot(state,"customer",'+JSON.stringify(cid)+'))'),snap("customer",cid));
+});
+
+test("Demo combines duplicate customers and transfers one machine while retaining each repair's owner", () => {
+  const {run}=openDemo();
+  run(`const first=state.repairs[0], source=first.customer_id, mid=first.machine_id;
+    state.customers.TARGET="Destination";
+    const masterForm=(op,kind,id)=>({dataset:{operation:op,key:id,snapshot:JSON.stringify(masterManagementSnapshot(state,kind,id))}});
+    saveMasterOperation(masterForm("customer-merge","customer",source),{target_customer_id:"TARGET",confirm_name:state.customers[source],edit_reason:"duplicate"});`);
+  assert.equal(run('findRepair(first.repair_id).customer_id'),"TARGET");
+  assert.equal(run('state.inactiveCustomers.includes(source)'),true);
+  run('state.customers.BUYER="Buyer"; const oldOwners=state.repairs.filter(row=>row.machine_id===mid).map(row=>row.customer_id); saveMasterOperation(masterForm("machine-transfer","machine",mid),{target_customer_id:"BUYER",transferred_at:R.today,confirm_name:state.machines.find(row=>row.machine_id===mid).serial_number,edit_reason:"sold"})');
+  assert.equal(run('state.machines.find(row=>row.machine_id===mid).customer_id'),"BUYER");
+  assert.equal(run('JSON.stringify(state.repairs.filter(row=>row.machine_id===mid).map(row=>row.customer_id))===JSON.stringify(oldOwners)'),true);
+  assert.equal(run('R.load().masterHistory.at(-1).event_type'),"โอนเจ้าของเครื่อง");
+});
+
+test("Live master operations pass the operation and captured management snapshot to the authenticated backend", async () => {
+  const {run}=openDemo();
+  run('const liveData={...state,role:"ADMIN"}; document.body.dataset.liveDatabase="true"; repairAdminSession={token:"session",expiresAt:Date.now()+10000}; let sent; window.google={script:{run:{withSuccessHandler(fn){this.done=fn;return this;},withFailureHandler(){return this;},saveRepairDatabase(input){sent=input;this.done(liveData);}}}};');
+  await run('saveLiveForm({dataset:{form:"master-operation",operation:"customer-merge",key:"CUS-source",snapshot:"captured"},isConnected:true,querySelector:selector=>selector===".error"?{hidden:true}:{disabled:false}},{target_customer_id:"CUS-target",confirm_name:"Original",edit_reason:"duplicate"})');
+  assert.equal(run('sent.operation'),"customer-merge");assert.equal(run('sent.values.record_id'),"CUS-source");assert.equal(run('sent.values.expected_snapshot'),"captured");assert.equal(run('sent.adminToken'),"session");
+});

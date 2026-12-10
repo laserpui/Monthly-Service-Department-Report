@@ -493,3 +493,11 @@ dialog{width:min(880px,calc(100% - 32px));border-color:#e2ece9;border-radius:20p
 .master-edit-picker{align-items:flex-start}
 .master-edit-picker>.button{margin-top:32px}
 @media(max-width:580px){.master-edit-picker>.button{margin-top:0}}
+.master-edit-picker{align-items:flex-end}
+.master-edit-picker>.keyword-picker{flex-basis:100%;max-width:100%}
+.master-edit-picker>.button{margin-top:0}
+form[data-form="master-operation"]{display:grid;gap:18px;margin-top:20px}
+form[data-form="master-operation"] .form-actions{margin-top:0}
+.inactive-masters{border-top:1px solid var(--line);padding-top:18px}
+.inactive-masters summary{cursor:pointer;font-weight:700;color:var(--muted)}
+form[data-form="master-operation"] .form-grid{grid-template-columns:1fr}

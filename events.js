@@ -146,11 +146,11 @@ function saveRepair(form, values) {
   const existingMachine = !serial ? null : current && lookupKey(current.serial_number) === lookupKey(serial)
     ? next.machines.find(machine => machine.machine_id === current.machine_id) || findMachineBySerial(next,serial)
     : findMachineBySerial(next,serial);
-  const customers = Object.entries(next.customers).filter(([,name]) => lookupKey(name) === lookupKey(customerName));
+  const customers = Object.entries(next.customers).filter(([id,name]) => lookupKey(name) === lookupKey(customerName) && (activeCustomer(next,id) || id === current?.customer_id));
   const existingCustomer = customers.find(([id]) => id === existingMachine?.customer_id)
     || customers.find(([id]) => id === current?.customer_id) || customers[0];
   const customer_id = existingCustomer?.[0] || "CUS-" + R.id();
-  requireRule(!existingMachine || existingMachine.customer_id === customer_id, "Serial Number นี้อยู่ในข้อมูลของลูกค้ารายอื่น กรุณาตรวจสอบชื่อลูกค้า");
+  requireRule(!existingMachine || (masterEnabled(existingMachine.active) && existingMachine.customer_id === customer_id) || (current && current.machine_id === existingMachine.machine_id && current.customer_id === customer_id), "Serial Number นี้อยู่ในข้อมูลของลูกค้ารายอื่น กรุณาตรวจสอบชื่อลูกค้า");
 
   if (!existingCustomer) next.customers[customer_id] = customerName;
   const machine_id = serial ? existingMachine?.machine_id || "MCH-" + R.id() : "";
@@ -330,6 +330,10 @@ document.addEventListener("click", event => {
     const content = target.closest(".copyable-item").querySelector(".copy-content");
     return copyText((content.querySelector(".record-text") || content).innerText);
   }
+  if (action.masterOperation) {
+    const kind = action.masterOperation.split("-")[0];
+    return openMasterOperation(action.masterOperation,action.key || document.querySelector("#master-" + kind).value);
+  }
   if (action.editMaster) return openMasterEdit(action.editMaster,document.querySelector("#master-" + action.editMaster).value);
   if (action.action === "cancel-master-edit") return dialog.close();
   if (action.editRecord) return openRecordEdit(action.repair,action.kind,action.editRecord);
@@ -475,6 +479,7 @@ document.addEventListener("submit", event => {
     }
     if (isLiveDatabase()) return saveLiveForm(form,values);
     if (form.dataset.form === "repair") saveRepair(form,values);
+    else if (form.dataset.form === "master-operation") saveMasterOperation(form,values);
     else if (["customer-edit","machine-edit"].includes(form.dataset.form)) saveMasterEdit(form,values);
     else if (form.dataset.form === "reopen") saveReopenedRepair(form,values);
     else if (form.dataset.form === "quote-edit") saveQuoteEdit(form,values);
@@ -595,7 +600,11 @@ function saveMasterEdit(form,values) {
   const eventType = kind === "customer" ? "แก้ไขข้อมูลลูกค้า" : "แก้ไขทะเบียนเครื่อง";
   for (const [repairId] of before.repairs) {
     const row = next.repairs.find(item => item.repair_id === repairId);
-    if (kind === "machine") Object.assign(row,changes);
+    if (kind === "machine") {
+      const {customer_id,...identity} = changes;
+      Object.assign(row,identity);
+      if (customer_id !== before.record.customer_id) row.customer_id = customer_id;
+    }
     const entry = R.history(eventType,reason,JSON.stringify(oldValue),JSON.stringify(newValue));
     row.history.push(entry);
     row.updated_at = new Date(Math.max(Date.now(),(Date.parse(row.updated_at) || 0) + 1)).toISOString();
@@ -631,3 +640,50 @@ document.addEventListener("focusout", event => {
   const picker = event.target.closest(".keyword-picker");
   if (picker && !picker.contains(event.relatedTarget)) closeKeywordPicker(picker);
 });
+function saveMasterOperation(form,values) {
+  const next = copyState(), operation = form.dataset.operation, kind = operation.split("-")[0], id = form.dataset.key;
+  requireRule(Object.hasOwn(masterOperationTitles,operation),"ไม่รองรับคำสั่งนี้");
+  const before = masterManagementSnapshot(next,kind,id);
+  requireRule(before.record && (kind !== "customer" || before.record.customer_name !== undefined),"ไม่พบข้อมูลหลัก");
+  requireRule(JSON.stringify(before) === form.dataset.snapshot,"ข้อมูลนี้มีการเปลี่ยนแปลง กรุณาโหลดข้อมูลใหม่และเปิดหน้าต่างอีกครั้ง");
+  const reason = String(values.edit_reason || "").trim(), name = kind === "customer" ? before.record.customer_name : before.record.serial_number;
+  requireRule(reason,"กรุณาระบุเหตุผล");
+  requireRule(String(values.confirm_name || "").trim() === name,"ชื่อหรือ Serial Number ที่ยืนยันไม่ตรงกับรายการ");
+  const restore = operation.endsWith("-restore"), retire = operation.endsWith("-retire");
+  requireRule(restore ? !before.active : before.active,restore ? "รายการนี้เปิดใช้งานอยู่แล้ว" : "รายการนี้ปิดใช้งานแล้ว");
+  const machine = next.machines.find(row => row.machine_id === id);
+  const target = String(values.target_customer_id || "").trim();
+  if (["customer-merge","machine-transfer"].includes(operation)) {
+    requireRule(activeCustomer(next,target),"กรุณาเลือกลูกค้าปลายทางที่เปิดใช้งาน");
+    requireRule(target !== (kind === "customer" ? id : machine.customer_id),"กรุณาเลือกลูกค้ารายอื่น");
+  }
+  const oldValue = {record_id:id,...before.record,active:before.active};
+  let changes = {};
+  if (operation === "customer-merge") {
+    changes = {target_customer_id:target,target_customer_name:next.customers[target],active:false,machine_ids:before.machines.map(row => row[0])};
+    next.machines.filter(row => row.customer_id === id).forEach(row => { row.customer_id = target; });
+    next.repairs.filter(row => row.customer_id === id).forEach(row => {
+      row.customer_id = target;
+      row.history.push(R.history(masterOperationTitles[operation],reason,JSON.stringify(oldValue),JSON.stringify(changes)));
+      row.updated_at = new Date(Math.max(Date.now(),(Date.parse(row.updated_at) || 0) + 1)).toISOString();
+    });
+  } else if (operation === "machine-transfer") {
+    requireRule(validRecordDate(values.transferred_at) && values.transferred_at <= R.today,"วันที่โอนต้องเป็นวันที่ถูกต้องและไม่เกินวันนี้");
+    changes = {customer_id:target,customer_name:next.customers[target],transferred_at:values.transferred_at,serial_number:machine.serial_number};
+    oldValue.customer_name = next.customers[machine.customer_id];
+    machine.customer_id = target;
+  } else if (retire) {
+    requireRule(!before.repairs.length && (kind !== "customer" || !before.machines.length),"รายการนี้มีงานซ่อมหรือเครื่องอ้างอิงอยู่ กรุณารวมลูกค้าหรือโอนเจ้าของเครื่องแทน");
+    changes = {active:false};
+  } else if (restore) {
+    if (kind === "customer") requireRule(!Object.entries(next.customers).some(([key,label]) => key !== id && activeCustomer(next,key) && lookupKey(label) === lookupKey(name)),"ชื่อนี้มีรายการที่เปิดใช้งานอยู่แล้ว");
+    else requireRule(activeCustomer(next,machine.customer_id),"กรุณาเปิดใช้งานลูกค้าเจ้าของเครื่องก่อน");
+    changes = {active:true};
+  }
+  if (kind === "customer") {
+    if (restore) next.inactiveCustomers = (next.inactiveCustomers || []).filter(key => key !== id);
+    else next.inactiveCustomers = [...new Set([...(next.inactiveCustomers || []),id])];
+  } else if (retire || restore) machine.active = restore;
+  (next.masterHistory ||= []).push(R.history(masterOperationTitles[operation],reason,JSON.stringify(oldValue),JSON.stringify(changes)));
+  commit(form,next,"บันทึก" + masterOperationTitles[operation] + "แล้ว");
+}

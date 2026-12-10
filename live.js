@@ -192,11 +192,11 @@ async function saveLiveForm(form, values) {
     return;
   }
   const kind = form.dataset.form;
-  const operation = kind === "repair" ? (adminTab === "edit" ? "edit" : "create") : kind === "activity" ? activity : ["record-edit","record-delete"].includes(kind) ? form.dataset.kind + (kind === "record-edit" ? "-edit" : "-delete") : kind;
+  const operation = kind === "master-operation" ? form.dataset.operation : kind === "repair" ? (adminTab === "edit" ? "edit" : "create") : kind === "activity" ? activity : ["record-edit","record-delete"].includes(kind) ? form.dataset.kind + (kind === "record-edit" ? "-edit" : "-delete") : kind;
   const repairId = operation === "edit" || kind === "activity" ? selectedId : form.dataset.repair || "";
   const updatedAt = ["reopen","quote-edit","record-edit","record-delete"].includes(kind) ? form.dataset.updatedAt : findRepair(repairId)?.updated_at || "";
   const quoteId = form.dataset.key || "";
-  if (["customer-edit","machine-edit"].includes(kind)) values = {...values,record_id:form.dataset.key,expected_snapshot:form.dataset.snapshot};
+  if (["customer-edit","machine-edit","master-operation"].includes(kind)) values = {...values,record_id:form.dataset.key,expected_snapshot:form.dataset.snapshot};
   const fingerprint = JSON.stringify([operation,repairId,updatedAt,quoteId,values]);
   let request = liveRequests.get(form);
   if (request?.fingerprint !== fingerprint) {

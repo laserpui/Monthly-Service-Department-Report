@@ -114,6 +114,8 @@ function repairClientState_(db,role) {
   const quotations = group(quotes);
   return {
     role,...repairSettings_(db),
+    inactiveCustomers:db.Customers.rows.filter(row => !repairMasterActive_(row)).map(row => row.customer_id),
+    masterHistory:history.get('') || [],
     customers:Object.fromEntries(db.Customers.rows.map(row => [row.customer_id,row.customer_name])),
     engineers:Object.fromEntries(db.Technicians.rows.map(row => [row.technician_id,row.display_name])),
     machines:db.Machines.rows.map(repairRecord_),

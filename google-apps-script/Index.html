@@ -505,6 +505,14 @@ dialog{width:min(880px,calc(100% - 32px));border-color:#e2ece9;border-radius:20p
 .master-edit-picker{align-items:flex-start}
 .master-edit-picker>.button{margin-top:32px}
 @media(max-width:580px){.master-edit-picker>.button{margin-top:0}}
+.master-edit-picker{align-items:flex-end}
+.master-edit-picker>.keyword-picker{flex-basis:100%;max-width:100%}
+.master-edit-picker>.button{margin-top:0}
+form[data-form="master-operation"]{display:grid;gap:18px;margin-top:20px}
+form[data-form="master-operation"] .form-actions{margin-top:0}
+.inactive-masters{border-top:1px solid var(--line);padding-top:18px}
+.inactive-masters summary{cursor:pointer;font-weight:700;color:var(--muted)}
+form[data-form="master-operation"] .form-grid{grid-template-columns:1fr}
 
 </style>
 </head>
@@ -924,7 +932,7 @@ function detail(id) {
   const statusAge = statusEvent ? R.age({ reported_at: statusEvent.occurred_at, status: row.status, closed_at: row.closed_at }) : null;
   openDialog("รายละเอียดงานซ่อม", row.srn,
     '<div class="detail-heading"><div class="flags">' + badge(state.statuses[row.status], statusTone(row.status)) + (risk ? badge(risk + " · ไม่ผ่าน " + failures + " ครั้ง", "rose") : "") + (recurrent ? badge("พบประวัติเครื่องซ่อมสำเร็จก่อนเปิดเคสนี้", "purple") : "") + '</div>' + exportButton("detail",id) + '</div>' +
-    '<section class="detail-section"><h3>ข้อมูลงานซ่อม</h3>' + meta([["รหัสงาน",row.repair_id],["ลูกค้า",state.customers[row.customer_id]],["ยี่ห้อและรุ่น",row.brand + " " + row.model],["Serial Number",row.serial_number || "ยังไม่ระบุ"],["Machine ID",row.machine_id],["ช่าง",assignedEngineer(row)],["ความเร่งด่วน",R.priorities[row.priority]],["ประเภทเปิดงาน",R.types[row.initial_service_type]],["สถานที่ซ่อมปัจจุบัน",R.locations[row.current_location_type]],["วันที่รับแจ้ง",date(row.reported_at)],["กำหนดเสร็จ",date(row.due_date)],["อัปเดตล่าสุด",timestamp(row.updated_at)],["อายุงาน",R.age(row) + " วัน"],["อยู่ในสถานะนี้",statusAge === null ? "—" : statusAge + " วัน"],["ซ่อมไม่ผ่าน",failures + " ครั้ง"]]) + '</section>' +
+    '<section class="detail-section"><h3>ข้อมูลงานซ่อม</h3>' + meta([["รหัสงาน",row.repair_id],["ลูกค้า",state.customers[row.customer_id]],["เจ้าของเครื่องปัจจุบัน",(() => { const machine = state.machines.find(item => item.machine_id === row.machine_id); return machine && machine.customer_id !== row.customer_id ? state.customers[machine.customer_id] : undefined; })()],["ยี่ห้อและรุ่น",row.brand + " " + row.model],["Serial Number",row.serial_number || "ยังไม่ระบุ"],["Machine ID",row.machine_id],["ช่าง",assignedEngineer(row)],["ความเร่งด่วน",R.priorities[row.priority]],["ประเภทเปิดงาน",R.types[row.initial_service_type]],["สถานที่ซ่อมปัจจุบัน",R.locations[row.current_location_type]],["วันที่รับแจ้ง",date(row.reported_at)],["กำหนดเสร็จ",date(row.due_date)],["อัปเดตล่าสุด",timestamp(row.updated_at)],["อายุงาน",R.age(row) + " วัน"],["อยู่ในสถานะนี้",statusAge === null ? "—" : statusAge + " วัน"],["ซ่อมไม่ผ่าน",failures + " ครั้ง"]]) + '</section>' +
     copyableRecord("อาการเสียและความคืบหน้า", row.issue_description + "\n" + textFields(row,[["error_code","Error Code"],["initial_findings","ผลตรวจสอบ"],["root_cause","สาเหตุ"],["hold_reason","เหตุผลที่ติดขัด"],["next_action","ขั้นตอนถัดไป"]])) +
     (row.received_at_company_at || row.storage_location || row.repair_started_at || row.returned_to_customer_at ? copyableRecord("ข้อมูล In-House", textFields(row,[["received_at_company_at","รับเครื่อง"],["storage_location","ที่เก็บเครื่อง"],["received_by","ผู้รับเครื่อง"],["repair_started_at","เริ่มซ่อม"],["returned_to_customer_at","ส่งคืน"]])) : '') +
     (closedDay ? copyableRecord("ปิดงาน · " + date(closedDay), [row.final_outcome, R.tests[row.test_result], row.close_note].filter(Boolean).join(" · "),link(row.service_report_url,"เปิดรายงานบริการ")) : "") +
@@ -1246,6 +1254,8 @@ const adminFilters = {
   manage:{query:"",status:"",from:"",to:""},
   update:{query:"",scope:""}
 };
+const masterEnabled = value => !/^(false|no|0)$/i.test(String(value));
+const activeCustomer = (directory,id) => Object.hasOwn(directory.customers,id) && !(directory.inactiveCustomers || []).includes(id);
 const lookupKey = value => String(value ?? "").trim().normalize("NFC").toLowerCase();
 const isOtherBrand = brand => lookupKey(brand).replace(/\s+/g,"") === "อื่นๆ";
 const findMachineBySerial = (directory, serial) => directory.machines.find(machine => lookupKey(machine.serial_number) === lookupKey(serial));
@@ -1535,7 +1545,7 @@ function settingsForm() {
     '<section class="detail-section"><h3>ช่างผู้รับผิดชอบ</h3><form data-form="engineer">' + fields([["name","ชื่อช่าง","text",true]]) + formFooter("เพิ่มช่าง") + '</form></section>' +
     '<section class="detail-section"><h3>ลูกค้า</h3>' + masterEditPicker('customer') + '<form data-form="customer" class="master-add-form">' + fields([["name","ชื่อลูกค้า","text",true]]) + formFooter("เพิ่มลูกค้า") + '</form></section>' +
     '<section class="detail-section"><h3>ยี่ห้อ รุ่น และเครื่อง</h3>' + masterEditPicker('machine') + '<form data-form="machine">' +
-    fields([pick("customer_id","ลูกค้า",state.customers),["brand","ยี่ห้อ","text",true],["model","รุ่น","text",true],["serial_number","Serial Number","text",true]]) + formFooter("เพิ่มเครื่อง") + '</form></section>';
+    fields([pick("customer_id","ลูกค้า",state.customers),["brand","ยี่ห้อ","text",true],["model","รุ่น","text",true],["serial_number","Serial Number","text",true]]) + formFooter("เพิ่มเครื่อง") + '</form></section>' + inactiveMasterList();
 }
 
 function activityDefinitions(current) {
@@ -1575,15 +1585,15 @@ function masterEditData(directory,kind,id) {
   return {record,repairs:repairs.map(row => [row.repair_id,row.updated_at || ""]).sort((a,b) => a[0].localeCompare(b[0]))};
 }
 function keywordChoices(source, query = "") {
-  const choices = source === "customers" ? Object.entries(state.customers) : state.machines.map(machine =>
+  const choices = source === "customers" ? Object.entries(state.customers).filter(([id]) => activeCustomer(state,id)) : state.machines.filter(machine => masterEnabled(machine.active)).map(machine =>
     [machine.machine_id,[machine.serial_number,state.customers[machine.customer_id],machine.brand,machine.model].filter(Boolean).join(" · ")]);
   const terms = keywordTerms(query);
   return choices.filter(([,label]) => terms.every(term => lookupKey(label).includes(term)))
     .sort((a,b) => choiceCollator.compare(a[1],b[1]));
 }
-function keywordPicker(id,label,source,value = "",name = "",required = false) {
+function keywordPicker(id,label,source,value = "",name = "",required = false,excludeId = "") {
   const selected = keywordChoices(source).find(([key]) => key === value);
-  return '<div class="field keyword-picker" data-keyword-source="' + source + '">' +
+  return '<div class="field keyword-picker" data-keyword-source="' + source + '" data-exclude-id="' + esc(excludeId) + '">' +
     '<label for="' + id + '-search">' + esc(label) + (required ? ' <em aria-label="จำเป็น">*</em>' : '') + '</label>' +
     '<input type="hidden" id="' + id + '"' + (name ? ' name="' + name + '"' : '') + (required ? ' required' : '') + ' value="' + esc(value) + '">' +
     '<div class="keyword-search">' + icon("search") + '<input type="search" id="' + id + '-search" class="keyword-input" data-keyword-input="true" role="combobox" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="' + id + '-results" aria-describedby="' + id + '-status" placeholder="' +
@@ -1595,7 +1605,7 @@ function updateKeywordPicker(input, clearSelection = true) {
   const picker = input.closest(".keyword-picker");
   const selected = picker.querySelector('input[type="hidden"]');
   if (clearSelection) selected.value = "";
-  const matches = keywordChoices(picker.dataset.keywordSource,input.value);
+  const matches = keywordChoices(picker.dataset.keywordSource,input.value).filter(([id]) => id !== picker.dataset.excludeId);
   const list = picker.querySelector(".keyword-results");
   list.innerHTML = matches.slice(0,20).map(([id,label],index) =>
     '<button type="button" role="option" aria-selected="false" tabindex="-1" id="' + list.id + '-' + index + '" data-keyword-option="' + esc(id) + '">' + esc(label) + '</button>').join("") || '<p class="empty">ไม่พบรายการที่ตรงกับคีย์เวิร์ด</p>';
@@ -1624,9 +1634,47 @@ function masterEditPicker(kind) {
   return '<div class="toolbar master-edit-picker">' + keywordPicker("master-" + kind,
     kind === "customer" ? "ค้นหาลูกค้าที่ต้องการแก้ไข" : "ค้นหาเครื่องที่ต้องการแก้ไข",kind === "customer" ? "customers" : "machines") +
     '<button type="button" class="button" data-edit-master="' + kind + '">แก้ไข' +
-    (kind === "customer" ? 'ลูกค้า' : 'เครื่อง / Serial Number') + '</button></div>';
+    (kind === "customer" ? 'ลูกค้า' : 'เครื่อง / Serial Number') + '</button>' +
+    '<button type="button" class="button" data-master-operation="' + (kind === "customer" ? 'customer-merge' : 'machine-transfer') + '">' + (kind === "customer" ? 'รวมลูกค้าชื่อซ้ำ' : 'โอนเจ้าของเครื่อง') + '</button>' +
+    '<button type="button" class="button danger" data-master-operation="' + kind + '-retire">ลบรายการ</button></div>';
 }
 
+function masterManagementSnapshot(directory,kind,id) {
+  const before = masterEditData(directory,kind,id);
+  return {...before,
+    active:kind === "customer" ? activeCustomer(directory,id) : masterEnabled(directory.machines.find(row => row.machine_id === id)?.active),
+    machines:directory.machines.filter(row => kind === "customer" ? row.customer_id === id : row.machine_id === id)
+      .map(row => [row.machine_id,row.customer_id,row.brand || "",row.model || "",row.serial_number || "",masterEnabled(row.active)]).sort((a,b) => a[0].localeCompare(b[0])),
+    customers:Object.entries(directory.customers).map(([key,name]) => [key,name,activeCustomer(directory,key)]).sort((a,b) => a[0].localeCompare(b[0]))};
+}
+const masterOperationTitles = {"customer-merge":"รวมลูกค้าชื่อซ้ำ","customer-retire":"ลบลูกค้าจากรายการ","machine-transfer":"โอนเจ้าของเครื่อง","machine-retire":"ลบเครื่องจากรายการ","customer-restore":"เปิดใช้งานลูกค้าอีกครั้ง","machine-restore":"เปิดใช้งานเครื่องอีกครั้ง"};
+function inactiveMasterList() {
+  const rows = [...(state.inactiveCustomers || []).map(id => ["customer",id,state.customers[id]]),
+    ...state.machines.filter(row => !masterEnabled(row.active)).map(row => ["machine",row.machine_id,row.serial_number + " · " + row.brand + " " + row.model])];
+  return !rows.length ? "" : '<details class="detail-section inactive-masters"><summary>รายการที่ปิดใช้งาน (' + rows.length + ')</summary>' + rows.map(([kind,id,label]) =>
+    '<div class="record detail-heading"><span>' + esc(label) + '</span><button type="button" class="button compact" data-master-operation="' + kind + '-restore" data-key="' + esc(id) + '">เปิดใช้งานอีกครั้ง</button></div>').join("") + '</details>';
+}
+function openMasterOperation(operation,id) {
+  const kind = operation.split("-")[0];
+  const snapshot = masterManagementSnapshot(state,kind,id);
+  if (!id || !snapshot.record || (kind === "customer" && snapshot.record.customer_name === undefined)) return notify("กรุณาเลือกรายการก่อน");
+  const name = kind === "customer" ? snapshot.record.customer_name : snapshot.record.serial_number;
+  const linked = snapshot.repairs.length || (kind === "customer" && snapshot.machines.length);
+  if (operation.endsWith("-retire") && linked) return openDialog("ข้อมูลนี้มีการอ้างอิง",masterOperationTitles[operation],
+    '<p class="subtitle">' + esc(name) + ' มีงานซ่อม ' + snapshot.repairs.length + ' งาน' + (kind === "customer" ? ' และเครื่อง ' + snapshot.machines.length + ' เครื่อง' : '') + ' จึงลบรายการนี้ไม่ได้ เพื่อรักษาประวัติเดิม</p>' +
+    (kind === "customer" ? '<div class="actions"><button type="button" class="button primary" data-master-operation="customer-merge" data-key="' + esc(id) + '">รวมกับลูกค้าที่ถูกต้อง</button></div>' : '<p class="subtitle">หากกรอก Serial Number ผิด ให้ใช้แก้ไขทะเบียนเครื่อง หากขายเครื่องให้ลูกค้ารายอื่น ให้ใช้โอนเจ้าของเครื่อง</p>'));
+  const merge = operation === "customer-merge", transfer = operation === "machine-transfer";
+  const copy = merge ? "งานซ่อมและเครื่องทั้งหมดของชื่อนี้จะย้ายไปอยู่กับลูกค้าที่เลือก ชื่อเดิมจะถูกปิดใช้งาน พร้อมเก็บประวัติการรวม" : transfer ? "เปลี่ยนเจ้าของในทะเบียนเครื่องทันที งานซ่อมเดิมทุกงานยังเป็นของลูกค้าเดิม งานที่เปิดใหม่จะใช้เจ้าของใหม่ โดยคง Machine ID และ Serial Number เดิม" : operation.endsWith("-restore") ? "รายการนี้จะกลับมาให้เลือกใช้งานอีกครั้ง" : "นำรายการที่ไม่เคยใช้งานออกจากรายการเลือก โดยยังเก็บข้อมูลและประวัติไว้ และเปิดใช้งานใหม่ได้";
+  const destination = merge || transfer ? keywordPicker("operation-target",merge ? "รวมเข้ากับลูกค้าที่ถูกต้อง" : "เจ้าของเครื่องใหม่","customers","","target_customer_id",true,merge ? id : snapshot.record.customer_id) : "";
+  const when = transfer ? fields([["transferred_at","วันที่โอนเครื่อง","date",true]],{transferred_at:R.today}) : "";
+  const events = (state.masterHistory || []).filter(event => { try { return JSON.parse(event.old_value || "{}").record_id === id; } catch { return false; } });
+  openDialog("จัดการข้อมูลหลัก",masterOperationTitles[operation],
+    '<div class="record"><strong>' + esc(name) + '</strong><p>' + (transfer ? 'เจ้าของปัจจุบัน: ' + esc(state.customers[snapshot.record.customer_id]) + ' · ' : '') + snapshot.repairs.length + ' งานซ่อม' + (kind === "customer" ? ' · ' + snapshot.machines.length + ' เครื่อง' : '') + '</p></div>' +
+    '<p class="subtitle">' + copy + '</p><form data-form="master-operation" data-operation="' + operation + '" data-key="' + esc(id) + '" data-snapshot="' + esc(JSON.stringify(snapshot)) + '">' + destination + when +
+    fields([["edit_reason","เหตุผล","textarea",true],["confirm_name","พิมพ์ชื่อหรือ Serial Number ด้านบนเพื่อยืนยัน","text",true]]) +
+    '<div class="actions"><button type="button" class="button" data-action="cancel-master-edit">ยกเลิก</button></div>' + formFooter("ยืนยัน" + masterOperationTitles[operation]) + '</form>' +
+    (events.length ? records("ประวัติการจัดการข้อมูล",events,event => record(event.event_type + " · " + timestamp(event.occurred_at),event.note)) : ""));
+}
 function openMasterEdit(kind,id) {
   if (!["customer","machine"].includes(kind)) return;
   const snapshot = masterEditData(state,kind,id);
@@ -1635,7 +1683,7 @@ function openMasterEdit(kind,id) {
     [pick("customer_id","ลูกค้าเจ้าของเครื่อง",state.customers),["brand","ยี่ห้อ","text",true],["model","รุ่น","text",true],["serial_number","Serial Number","text",true]];
   openDialog("แก้ไขข้อมูลหลัก",kind === "customer" ? "แก้ไขลูกค้า" : "แก้ไขเครื่อง / Serial Number",
     '<p class="subtitle">การแก้ไขนี้จะปรับข้อมูลในงานซ่อมที่เชื่อมโยงทั้งหมด ' + snapshot.repairs.length +
-    ' งาน รวมงานที่ปิดแล้ว และเก็บค่าเดิมพร้อมเหตุผลไว้ในประวัติ' + (kind === "machine" ? ' หากเปลี่ยนเจ้าของเครื่อง งานเดิมของเครื่องนี้จะเปลี่ยนลูกค้าตามด้วย' : '') + '</p>' +
+    ' งาน รวมงานที่ปิดแล้ว และเก็บค่าเดิมพร้อมเหตุผลไว้ในประวัติ' + (kind === "machine" ? ' การเปลี่ยนเจ้าของในหน้าต่างนี้ใช้แก้เจ้าของที่บันทึกผิดย้อนหลัง หากขายเครื่องให้รายอื่น ให้ยกเลิกแล้วใช้ปุ่มโอนเจ้าของเครื่อง' : '') + '</p>' +
     '<form data-form="' + kind + '-edit" data-key="' + esc(id) + '" data-snapshot="' + esc(JSON.stringify(snapshot)) + '">' +
     fields([...spec,["edit_reason","เหตุผลการแก้ไข","textarea",true]],snapshot.record) +
     '<div class="actions"><button type="button" class="button" data-action="cancel-master-edit">ยกเลิก</button></div>' + formFooter("ยืนยันบันทึกการแก้ไข") + '</form>');
@@ -2135,11 +2183,11 @@ async function saveLiveForm(form, values) {
     return;
   }
   const kind = form.dataset.form;
-  const operation = kind === "repair" ? (adminTab === "edit" ? "edit" : "create") : kind === "activity" ? activity : ["record-edit","record-delete"].includes(kind) ? form.dataset.kind + (kind === "record-edit" ? "-edit" : "-delete") : kind;
+  const operation = kind === "master-operation" ? form.dataset.operation : kind === "repair" ? (adminTab === "edit" ? "edit" : "create") : kind === "activity" ? activity : ["record-edit","record-delete"].includes(kind) ? form.dataset.kind + (kind === "record-edit" ? "-edit" : "-delete") : kind;
   const repairId = operation === "edit" || kind === "activity" ? selectedId : form.dataset.repair || "";
   const updatedAt = ["reopen","quote-edit","record-edit","record-delete"].includes(kind) ? form.dataset.updatedAt : findRepair(repairId)?.updated_at || "";
   const quoteId = form.dataset.key || "";
-  if (["customer-edit","machine-edit"].includes(kind)) values = {...values,record_id:form.dataset.key,expected_snapshot:form.dataset.snapshot};
+  if (["customer-edit","machine-edit","master-operation"].includes(kind)) values = {...values,record_id:form.dataset.key,expected_snapshot:form.dataset.snapshot};
   const fingerprint = JSON.stringify([operation,repairId,updatedAt,quoteId,values]);
   let request = liveRequests.get(form);
   if (request?.fingerprint !== fingerprint) {
@@ -2332,11 +2380,11 @@ function saveRepair(form, values) {
   const existingMachine = !serial ? null : current && lookupKey(current.serial_number) === lookupKey(serial)
     ? next.machines.find(machine => machine.machine_id === current.machine_id) || findMachineBySerial(next,serial)
     : findMachineBySerial(next,serial);
-  const customers = Object.entries(next.customers).filter(([,name]) => lookupKey(name) === lookupKey(customerName));
+  const customers = Object.entries(next.customers).filter(([id,name]) => lookupKey(name) === lookupKey(customerName) && (activeCustomer(next,id) || id === current?.customer_id));
   const existingCustomer = customers.find(([id]) => id === existingMachine?.customer_id)
     || customers.find(([id]) => id === current?.customer_id) || customers[0];
   const customer_id = existingCustomer?.[0] || "CUS-" + R.id();
-  requireRule(!existingMachine || existingMachine.customer_id === customer_id, "Serial Number นี้อยู่ในข้อมูลของลูกค้ารายอื่น กรุณาตรวจสอบชื่อลูกค้า");
+  requireRule(!existingMachine || (masterEnabled(existingMachine.active) && existingMachine.customer_id === customer_id) || (current && current.machine_id === existingMachine.machine_id && current.customer_id === customer_id), "Serial Number นี้อยู่ในข้อมูลของลูกค้ารายอื่น กรุณาตรวจสอบชื่อลูกค้า");
 
   if (!existingCustomer) next.customers[customer_id] = customerName;
   const machine_id = serial ? existingMachine?.machine_id || "MCH-" + R.id() : "";
@@ -2516,6 +2564,10 @@ document.addEventListener("click", event => {
     const content = target.closest(".copyable-item").querySelector(".copy-content");
     return copyText((content.querySelector(".record-text") || content).innerText);
   }
+  if (action.masterOperation) {
+    const kind = action.masterOperation.split("-")[0];
+    return openMasterOperation(action.masterOperation,action.key || document.querySelector("#master-" + kind).value);
+  }
   if (action.editMaster) return openMasterEdit(action.editMaster,document.querySelector("#master-" + action.editMaster).value);
   if (action.action === "cancel-master-edit") return dialog.close();
   if (action.editRecord) return openRecordEdit(action.repair,action.kind,action.editRecord);
@@ -2661,6 +2713,7 @@ document.addEventListener("submit", event => {
     }
     if (isLiveDatabase()) return saveLiveForm(form,values);
     if (form.dataset.form === "repair") saveRepair(form,values);
+    else if (form.dataset.form === "master-operation") saveMasterOperation(form,values);
     else if (["customer-edit","machine-edit"].includes(form.dataset.form)) saveMasterEdit(form,values);
     else if (form.dataset.form === "reopen") saveReopenedRepair(form,values);
     else if (form.dataset.form === "quote-edit") saveQuoteEdit(form,values);
@@ -2781,7 +2834,11 @@ function saveMasterEdit(form,values) {
   const eventType = kind === "customer" ? "แก้ไขข้อมูลลูกค้า" : "แก้ไขทะเบียนเครื่อง";
   for (const [repairId] of before.repairs) {
     const row = next.repairs.find(item => item.repair_id === repairId);
-    if (kind === "machine") Object.assign(row,changes);
+    if (kind === "machine") {
+      const {customer_id,...identity} = changes;
+      Object.assign(row,identity);
+      if (customer_id !== before.record.customer_id) row.customer_id = customer_id;
+    }
     const entry = R.history(eventType,reason,JSON.stringify(oldValue),JSON.stringify(newValue));
     row.history.push(entry);
     row.updated_at = new Date(Math.max(Date.now(),(Date.parse(row.updated_at) || 0) + 1)).toISOString();
@@ -2817,6 +2874,53 @@ document.addEventListener("focusout", event => {
   const picker = event.target.closest(".keyword-picker");
   if (picker && !picker.contains(event.relatedTarget)) closeKeywordPicker(picker);
 });
+function saveMasterOperation(form,values) {
+  const next = copyState(), operation = form.dataset.operation, kind = operation.split("-")[0], id = form.dataset.key;
+  requireRule(Object.hasOwn(masterOperationTitles,operation),"ไม่รองรับคำสั่งนี้");
+  const before = masterManagementSnapshot(next,kind,id);
+  requireRule(before.record && (kind !== "customer" || before.record.customer_name !== undefined),"ไม่พบข้อมูลหลัก");
+  requireRule(JSON.stringify(before) === form.dataset.snapshot,"ข้อมูลนี้มีการเปลี่ยนแปลง กรุณาโหลดข้อมูลใหม่และเปิดหน้าต่างอีกครั้ง");
+  const reason = String(values.edit_reason || "").trim(), name = kind === "customer" ? before.record.customer_name : before.record.serial_number;
+  requireRule(reason,"กรุณาระบุเหตุผล");
+  requireRule(String(values.confirm_name || "").trim() === name,"ชื่อหรือ Serial Number ที่ยืนยันไม่ตรงกับรายการ");
+  const restore = operation.endsWith("-restore"), retire = operation.endsWith("-retire");
+  requireRule(restore ? !before.active : before.active,restore ? "รายการนี้เปิดใช้งานอยู่แล้ว" : "รายการนี้ปิดใช้งานแล้ว");
+  const machine = next.machines.find(row => row.machine_id === id);
+  const target = String(values.target_customer_id || "").trim();
+  if (["customer-merge","machine-transfer"].includes(operation)) {
+    requireRule(activeCustomer(next,target),"กรุณาเลือกลูกค้าปลายทางที่เปิดใช้งาน");
+    requireRule(target !== (kind === "customer" ? id : machine.customer_id),"กรุณาเลือกลูกค้ารายอื่น");
+  }
+  const oldValue = {record_id:id,...before.record,active:before.active};
+  let changes = {};
+  if (operation === "customer-merge") {
+    changes = {target_customer_id:target,target_customer_name:next.customers[target],active:false,machine_ids:before.machines.map(row => row[0])};
+    next.machines.filter(row => row.customer_id === id).forEach(row => { row.customer_id = target; });
+    next.repairs.filter(row => row.customer_id === id).forEach(row => {
+      row.customer_id = target;
+      row.history.push(R.history(masterOperationTitles[operation],reason,JSON.stringify(oldValue),JSON.stringify(changes)));
+      row.updated_at = new Date(Math.max(Date.now(),(Date.parse(row.updated_at) || 0) + 1)).toISOString();
+    });
+  } else if (operation === "machine-transfer") {
+    requireRule(validRecordDate(values.transferred_at) && values.transferred_at <= R.today,"วันที่โอนต้องเป็นวันที่ถูกต้องและไม่เกินวันนี้");
+    changes = {customer_id:target,customer_name:next.customers[target],transferred_at:values.transferred_at,serial_number:machine.serial_number};
+    oldValue.customer_name = next.customers[machine.customer_id];
+    machine.customer_id = target;
+  } else if (retire) {
+    requireRule(!before.repairs.length && (kind !== "customer" || !before.machines.length),"รายการนี้มีงานซ่อมหรือเครื่องอ้างอิงอยู่ กรุณารวมลูกค้าหรือโอนเจ้าของเครื่องแทน");
+    changes = {active:false};
+  } else if (restore) {
+    if (kind === "customer") requireRule(!Object.entries(next.customers).some(([key,label]) => key !== id && activeCustomer(next,key) && lookupKey(label) === lookupKey(name)),"ชื่อนี้มีรายการที่เปิดใช้งานอยู่แล้ว");
+    else requireRule(activeCustomer(next,machine.customer_id),"กรุณาเปิดใช้งานลูกค้าเจ้าของเครื่องก่อน");
+    changes = {active:true};
+  }
+  if (kind === "customer") {
+    if (restore) next.inactiveCustomers = (next.inactiveCustomers || []).filter(key => key !== id);
+    else next.inactiveCustomers = [...new Set([...(next.inactiveCustomers || []),id])];
+  } else if (retire || restore) machine.active = restore;
+  (next.masterHistory ||= []).push(R.history(masterOperationTitles[operation],reason,JSON.stringify(oldValue),JSON.stringify(changes)));
+  commit(form,next,"บันทึก" + masterOperationTitles[operation] + "แล้ว");
+}
 
 </script>
 </body>
