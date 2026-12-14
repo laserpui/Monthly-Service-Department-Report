@@ -308,37 +308,3 @@
  .portal-products body.module-dashboard #dateFilterContainer>.module-date-fields{padding:0;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
  .portal-products body.module-dashboard #dateFilterContainer input{min-height:46px;padding:10px 7px}
 }
-
-/* Minimal visual system shared with the repair workspace. */
-.portal-module{--portal-ink:#202b32;--portal-muted:#606d75;--portal-line:#e2e7e8;--portal-teal:#17695f;--portal-dark:#12554d;--portal-pale:#edf5f2;--portal-panel:#fff;--portal-shadow:none}
-:is(.portal-products,.portal-service-debtors) body{background:#f6f7f8;background-attachment:scroll}
-.portal-module body.module-dashboard{--portal-panel:#fff;--portal-muted:#606d75;background:transparent}
-.portal-module body.module-dashboard .module-shell{gap:22px}
-.portal-module body.module-dashboard .module-header{padding:24px;border-radius:12px;background:#fff;backdrop-filter:none}
-.portal-module body.module-dashboard :is(.module-header h1,.header-title){font-weight:600;letter-spacing:-.025em}
-.portal-module body.module-dashboard .module-eyebrow{font-weight:500;color:var(--portal-muted)}
-.portal-module body.module-dashboard :is(.module-header-mark,.header-icon){border-radius:10px;background:#f0f5f2}
-.portal-module body.module-dashboard :is(.module-button,.header-actions .btn){border-radius:8px;font-weight:500;border-color:var(--portal-line)}
-.portal-module body.module-dashboard .module-filter-card{padding:22px;background:#f9fafb;border-radius:10px}
-.portal-module body.module-dashboard .module-field{font-weight:500;color:#58666e;gap:8px}
-.portal-module body.module-dashboard .module-field input{border-color:#d5dddf;border-radius:8px;box-shadow:none}
-.portal-module body.module-dashboard :is(.module-table-card,.table-section){border-radius:10px}
-.portal-module body.module-dashboard .module-table-heading{padding:20px;background:#fff}
-.portal-module body.module-dashboard .module-table-heading h2{font-weight:600}
-.portal-module body.module-dashboard thead th{background:#f5f7f8;color:#5e6b73;font-weight:500}
-.portal-module body.module-dashboard tbody td{padding-block:15px}
-.portal-module body.module-dashboard tbody tr:nth-child(even),.portal-module body.module-dashboard tbody tr:nth-child(even) .sticky-col{background:#fff}
-.portal-module body.module-dashboard tbody tr:hover,.portal-module body.module-dashboard tbody tr:hover .sticky-col{background:#f5f9f7}
-.portal-service-debtors body.module-dashboard .stat-card{background:#fff;border-radius:10px;box-shadow:none;padding:20px}
-.portal-service-debtors body.module-dashboard .stat-label{font-weight:500;color:var(--portal-muted)}
-.portal-service-debtors body.module-dashboard .stat-value{font-weight:600;color:var(--portal-ink)}
-.portal-service-debtors body.module-dashboard .stat-icon{background:#f0f5f2;color:var(--portal-teal);border-radius:8px}
-.portal-service-debtors .lock-overlay{background:#f6f7f8}.portal-service-debtors .lock-card{background:#fff;border-radius:16px;backdrop-filter:none}
-.portal-module .table-pagination{padding:12px 16px;background:#fff}.portal-module .table-pagination button{border-radius:8px;font-weight:500;min-height:44px}
-@media(max-width:720px){
- .portal-module body.module-dashboard .module-shell{gap:18px}
- .portal-module body.module-dashboard .module-header{padding:18px}
- .portal-module body.module-dashboard .module-filter-card{padding:16px}
- .portal-module body.module-dashboard .module-table-heading{padding:16px}
- .portal-service-debtors body.module-dashboard .stat-card{padding:15px}
-}

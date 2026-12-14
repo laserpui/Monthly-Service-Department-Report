@@ -71,7 +71,7 @@ function showPortalModule(route, module, host) {
         const theme = page.createElement("link");
         theme.id = "portal-theme";
         theme.rel = "stylesheet";
-        theme.href = new URL("portal-theme.css?v=20261214-minimal", document.baseURI).href;
+        theme.href = new URL("portal-theme.css?v=20261210-pages", document.baseURI).href;
         page.head.append(theme);
       }
       const shell = page.querySelector(".module-shell");
@@ -86,7 +86,7 @@ function showPortalModule(route, module, host) {
       layoutObserver.observe(shell);
       resize();
     });
-    frame.src = module.path.split("/").map(encodeURIComponent).join("/") + "?v=20261214-minimal";
+    frame.src = module.path.split("/").map(encodeURIComponent).join("/") + "?v=20261210-pages";
     portalFrames.set(route, frame);
     host.append(frame);
   }
